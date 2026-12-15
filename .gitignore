@@ -1,0 +1,27 @@
+# Gradle and build output
+.gradle/
+build/
+*/build/
+.kotlin/
+
+# Local machine settings (SDK path, signing passwords)
+local.properties
+keystore.properties
+*.jks
+*.keystore
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Built app files
+*.apk
+*.aab
+
+# OS clutter
+.DS_Store
+Thumbs.db
+desktop.ini
