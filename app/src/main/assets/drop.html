@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shiori: send files to your phone</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#F1F0EC; --ink:#1E1E1C; --muted:#5F5E59; --line:#DEDCD5; --track:#E3E1DB; --card:#FFFFFF; --ribbon:#A3262F; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#171715; --ink:#ECEAE4; --muted:#A3A19A; --line:#2E2D2A; --track:#262522; --card:#201F1D; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:'Zen Kaku Gothic New', system-ui, sans-serif; -webkit-font-smoothing:antialiased; }
+  .serif { font-family:'Literata', Georgia, serif; }
+  main { max-width:760px; margin:0 auto; padding:56px 28px 80px; }
+  header { display:flex; align-items:flex-start; gap:12px; }
+  .ribbon { width:12px; height:34px; background:var(--ribbon); clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%); margin-top:2px; }
+  h1 { margin:0; font-size:44px; font-weight:600; letter-spacing:-0.02em; line-height:1; }
+  .lead { color:var(--muted); font-size:16px; margin:14px 0 0; }
+  .card { background:var(--card); border-radius:20px; padding:28px; margin-top:32px; }
+  label { display:block; font-size:13px; color:var(--muted); margin-bottom:8px; }
+  input[type=password], input[type=text], select { width:100%; height:52px; border:1px solid var(--line); border-radius:14px; background:var(--bg); color:var(--ink); font:inherit; font-size:18px; padding:0 16px; }
+  #pin { letter-spacing:0.5em; font-size:26px; text-align:center; max-width:220px; }
+  button, .button { height:48px; padding:0 24px; border:0; border-radius:24px; background:var(--ink); color:var(--bg); font:inherit; font-size:15px; font-weight:500; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; }
+  button.quiet, .button.quiet { background:transparent; color:var(--ink); border:1px solid var(--line); }
+  .row { display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; }
+  .error { color:#C0463C; font-size:14px; min-height:20px; margin-top:10px; }
+  #drop { margin-top:22px; border:1.5px dashed var(--line); border-radius:18px; padding:48px 20px; text-align:center; transition:background .15s, border-color .15s; cursor:pointer; }
+  #drop.over { background:var(--track); border-color:var(--ink); }
+  #drop h2 { margin:0; font-size:24px; font-weight:600; }
+  #drop p { margin:8px 0 0; color:var(--muted); }
+  ul { list-style:none; padding:0; margin:22px 0 0; }
+  li { display:flex; align-items:center; gap:14px; padding:12px 0; border-bottom:1px solid var(--line); font-size:15px; }
+  li .name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  li .state { color:var(--muted); font-size:13px; white-space:nowrap; }
+  .bar { height:2px; background:var(--track); width:120px; flex:none; }
+  .bar span { display:block; height:2px; background:var(--ink); width:0; }
+  .foot { margin-top:36px; color:var(--muted); font-size:14px; display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="ribbon" aria-hidden="true"></div>
+    <div>
+      <h1 class="serif">Shiori</h1>
+      <p class="lead">Send files from this computer to the library on your phone.</p>
+    </div>
+  </header>
+
+  <section id="login" class="card">
+    <form id="loginForm">
+      <label for="pin">Enter the 4-digit PIN shown on your phone</label>
+      <div class="row">
+        <input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" autofocus>
+        <button type="submit">Connect</button>
+      </div>
+      <div id="loginError" class="error" role="alert"></div>
+    </form>
+  </section>
+
+  <section id="app" class="card hidden">
+    <div class="row">
+      <div style="flex:1; min-width:220px">
+        <label for="folder">Put new files in</label>
+        <select id="folder"></select>
+      </div>
+      <button class="quiet" type="button" id="choose">Choose files</button>
+    </div>
+    <input id="files" type="file" multiple class="hidden">
+    <div id="drop" tabindex="0" role="button" aria-label="Drop files here, or press Enter to choose files">
+      <h2 class="serif">Drop files here</h2>
+      <p>PDFs, Word files, notes, pictures. Anything you want on your phone.</p>
+    </div>
+    <ul id="list" aria-live="polite"></ul>
+    <div class="foot">
+      <span>Keep the Shiori screen open on your phone while files are sending.</span>
+      <a id="backup" class="button quiet" href="#">Download everything (.zip)</a>
+    </div>
+  </section>
+</main>
+<script>
+(function () {
+  var pin = sessionStorage.getItem('shiori-pin') || '';
+  var $ = function (id) { return document.getElementById(id); };
+
+  function api(path, opts) {
+    opts = opts || {};
+    opts.headers = opts.headers || {};
+    opts.headers['X-Pin'] = pin;
+    return fetch(path, opts).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (body) {
+        if (!r.ok) throw new Error(body.error || ('Error ' + r.status));
+        return body;
+      });
+    });
+  }
+
+  function showApp() {
+    $('login').classList.add('hidden');
+    $('app').classList.remove('hidden');
+    $('backup').href = '/api/backup.zip?pin=' + encodeURIComponent(pin);
+    api('/api/folders').then(function (res) {
+      var sel = $('folder');
+      sel.innerHTML = '';
+      var top = document.createElement('option');
+      top.value = ''; top.textContent = 'Library (no folder)';
+      sel.appendChild(top);
+      (res.folders || []).forEach(function (f) {
+        var o = document.createElement('option');
+        var depth = f.split('/').length - 1;
+        o.value = f;
+        o.textContent = new Array(depth + 1).join(' ') + f.split('/').pop();
+        sel.appendChild(o);
+      });
+      var last = localStorage.getItem('shiori-folder');
+      if (last !== null) sel.value = last;
+    });
+  }
+
+  function tryLogin(p) {
+    pin = p;
+    return api('/api/check').then(function () {
+      sessionStorage.setItem('shiori-pin', pin);
+      showApp();
+    });
+  }
+
+  $('loginForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    $('loginError').textContent = '';
+    tryLogin($('pin').value.trim()).catch(function (err) {
+      $('loginError').textContent = err.message === 'Wrong PIN' ? 'That PIN does not match the one on your phone.' : err.message;
+    });
+  });
+
+  if (pin) tryLogin(pin).catch(function () { sessionStorage.removeItem('shiori-pin'); pin = ''; });
+
+  $('folder').addEventListener('change', function () { localStorage.setItem('shiori-folder', this.value); });
+
+  var queue = [];
+  var busy = false;
+
+  function addFiles(fileList) {
+    Array.prototype.forEach.call(fileList, function (file) {
+      var li = document.createElement('li');
+      li.innerHTML = '<span class="name"></span><span class="bar"><span></span></span><span class="state">Waiting</span>';
+      li.querySelector('.name').textContent = file.name;
+      $('list').insertBefore(li, $('list').firstChild);
+      queue.push({ file: file, li: li, folder: $('folder').value });
+    });
+    next();
+  }
+
+  function next() {
+    if (busy || !queue.length) return;
+    busy = true;
+    var job = queue.shift();
+    var bar = job.li.querySelector('.bar span');
+    var state = job.li.querySelector('.state');
+    var form = new FormData();
+    form.append('file', job.file, job.file.name);
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/upload?folder=' + encodeURIComponent(job.folder));
+    xhr.setRequestHeader('X-Pin', pin);
+    xhr.upload.onprogress = function (e) {
+      if (e.lengthComputable) {
+        var pct = Math.round(e.loaded * 100 / e.total);
+        bar.style.width = pct + '%';
+        state.textContent = pct + '%';
+      }
+    };
+    xhr.onload = function () {
+      var body = {};
+      try { body = JSON.parse(xhr.responseText); } catch (e) {}
+      if (xhr.status === 200) {
+        bar.style.width = '100%';
+        state.textContent = 'On your phone';
+      } else {
+        state.textContent = body.error || 'Failed';
+      }
+      busy = false; next();
+    };
+    xhr.onerror = function () {
+      state.textContent = 'Lost connection. Is the Shiori screen still open?';
+      busy = false; next();
+    };
+    xhr.send(form);
+  }
+
+  var drop = $('drop');
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); });
+  });
+  ['dragleave', 'drop'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); });
+  });
+  drop.addEventListener('drop', function (e) { if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files); });
+  drop.addEventListener('click', function () { $('files').click(); });
+  drop.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('files').click(); } });
+  $('choose').addEventListener('click', function () { $('files').click(); });
+  $('files').addEventListener('change', function () { addFiles(this.files); this.value = ''; });
+  window.addEventListener('dragover', function (e) { e.preventDefault(); });
+  window.addEventListener('drop', function (e) { e.preventDefault(); });
+})();
+</script>
+</body>
+</html>

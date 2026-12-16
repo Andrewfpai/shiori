@@ -1,0 +1,390 @@
+package app.shiori.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.shiori.data.Doc
+import app.shiori.data.DocKind
+import app.shiori.data.LibraryState
+import app.shiori.ui.theme.Literata
+import app.shiori.ui.theme.LocalColors
+import app.shiori.ui.theme.ZenKaku
+
+private data class Shelf(val name: String, val folderRel: String?, val docs: List<Doc>, val count: Int)
+
+@Composable
+fun HomeScreen(state: LibraryState, nav: Nav) {
+    val c = LocalColors.current
+    var tab by rememberSaveable { mutableStateOf(0) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+
+    val reading = remember(state.docs) {
+        state.docs.filter { it.meta.lastOpened > 0 && !it.isFinished && (it.kind == DocKind.PDF || it.kind == DocKind.TEXT) }
+            .sortedByDescending { it.meta.lastOpened }.take(12)
+    }
+    val opened = remember(state.docs) {
+        state.docs.filter { it.meta.lastOpened > 0 }.sortedByDescending { it.meta.lastOpened }.take(8)
+    }
+    val pinned = remember(state.docs) { state.docs.filter { it.meta.pinned }.sortedBy { it.title.lowercase() } }
+    val shelves = remember(state.docs, state.folders) {
+        buildList {
+            val loose = state.docs.filter { it.folder.isEmpty() }
+            for (f in state.folders) {
+                val docs = state.docs.filter { it.folder == f.relPath || it.folder.startsWith(f.relPath + "/") }
+                    .sortedByDescending { maxOf(it.meta.lastOpened, it.modified) }
+                add(Shelf(f.name, f.relPath, docs.take(14), docs.size))
+            }
+            if (loose.isNotEmpty()) add(Shelf("Not in a folder", "", loose.sortedByDescending { it.modified }.take(14), loose.size))
+        }
+    }
+    val continueDoc = reading.firstOrNull()
+
+    Box(Modifier.fillMaxSize().background(c.bg)) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 130.dp),
+        ) {
+            item {
+                Row(
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(start = 10.dp, end = 10.dp, top = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    IconButton(if (searching) Ic.Close else Ic.Search, if (searching) "Close search" else "Search", {
+                        searching = !searching; query = ""
+                    })
+                    IconButton(Ic.Sliders, "Settings", { nav.open(Screen.Settings) })
+                }
+            }
+            item {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Shiori", color = c.muted, fontSize = 14.sp, fontFamily = ZenKaku)
+                    Text(
+                        "Library", color = c.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold,
+                        fontSize = 58.sp, lineHeight = 61.sp, letterSpacing = (-1.4).sp,
+                    )
+                }
+            }
+
+            if (searching) {
+                item { SearchField(query) { query = it } }
+                val q = query.trim().lowercase()
+                val results = if (q.isEmpty()) emptyList() else state.docs.filter {
+                    it.title.lowercase().contains(q) || it.folder.lowercase().contains(q)
+                }.sortedBy { it.title.lowercase() }
+                if (q.isNotEmpty() && results.isEmpty()) {
+                    item { Hint("Nothing matches “${query.trim()}”.") }
+                }
+                items(results, key = { "s:" + it.relPath }) { DocRow(it, nav) }
+                return@LazyColumn
+            }
+
+            if (state.docs.isEmpty() && state.folders.isEmpty()) {
+                item { EmptyLibrary(nav) }
+                return@LazyColumn
+            }
+
+            if (continueDoc != null) {
+                item { ContinueCard(continueDoc, nav) }
+            }
+
+            if (opened.isNotEmpty()) {
+                item {
+                    SectionTitle("Recent", Modifier.padding(start = 20.dp, end = 20.dp, top = 38.dp)) {
+                        Segmented(listOf("Reading", "Last opened"), tab, { tab = it })
+                    }
+                }
+                if (tab == 0) {
+                    item {
+                        if (reading.isEmpty()) {
+                            Hint("Nothing in progress. Finished files move out of this list.")
+                        } else {
+                            LazyRow(
+                                Modifier.padding(top = 16.dp),
+                                contentPadding = PaddingValues(horizontal = 20.dp),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                items(reading, key = { "r:" + it.relPath }) { d ->
+                                    Column(
+                                        Modifier.width(92.dp).docClick(d, nav),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Cover(d, 92.dp, 124.dp)
+                                        ProgressLine(d.progress, Modifier.fillMaxWidth())
+                                        Text(progressLabel(d), color = c.muted, fontSize = 12.sp, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    item { Spacer(Modifier.height(8.dp)) }
+                    items(opened, key = { "o:" + it.relPath }) { d ->
+                        OpenedRow(d, nav)
+                    }
+                }
+            }
+
+            if (pinned.isNotEmpty()) {
+                item { ShelfView(Shelf("Pinned", null, pinned, pinned.size), nav) }
+            }
+            items(shelves, key = { "f:" + (it.folderRel ?: "") }) { ShelfView(it, nav) }
+
+            item {
+                Text(
+                    "New folder",
+                    color = c.muted,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 30.dp).clickable { nav.add("") }.padding(14.dp),
+                )
+            }
+        }
+        NavPill(onLibrary = true, goLibrary = {}, goHighlights = { nav.tab(Screen.Highlights) }, onAdd = { nav.add("") })
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+fun Modifier.docClick(d: Doc, nav: Nav): Modifier =
+    combinedClickable(onClick = { nav.open(Screen.Reader(d.relPath)) }, onLongClick = { nav.docActions(d) })
+
+fun progressLabel(d: Doc): String = when {
+    d.isFinished -> "Finished"
+    d.meta.pageCount <= 0 -> ""
+    d.kind == DocKind.TEXT -> "${(d.progress * 100).toInt()}%"
+    else -> "${(d.progress * 100).toInt()}%, page ${d.meta.page + 1}"
+}
+
+@Composable
+private fun SearchField(query: String, onChange: (String) -> Unit) {
+    val c = LocalColors.current
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Box(
+        Modifier
+            .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 8.dp)
+            .fillMaxWidth()
+            .height(48.dp)
+            .background(c.field, RoundedCornerShape(24.dp))
+            .padding(horizontal = 18.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (query.isEmpty()) Text("Search titles and folders", color = c.faint, fontSize = 15.sp)
+        BasicTextField(
+            value = query,
+            onValueChange = onChange,
+            singleLine = true,
+            textStyle = TextStyle(color = c.ink, fontSize = 15.sp, fontFamily = ZenKaku),
+            cursorBrush = SolidColor(c.ink),
+            modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        )
+    }
+}
+
+@Composable
+fun Hint(text: String) {
+    Text(
+        text,
+        color = LocalColors.current.muted,
+        fontSize = 14.sp,
+        lineHeight = 21.sp,
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+    )
+}
+
+@Composable
+private fun ContinueCard(d: Doc, nav: Nav) {
+    val c = LocalColors.current
+    Row(
+        Modifier
+            .padding(start = 20.dp, end = 20.dp, top = 30.dp)
+            .fillMaxWidth()
+            .docClick(d, nav),
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Cover(d, 104.dp, 140.dp)
+        Column(Modifier.weight(1f).padding(bottom = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Continue reading", color = c.muted, fontSize = 13.sp)
+            Text(
+                d.title, color = c.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold,
+                fontSize = 20.sp, lineHeight = 25.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+            )
+            val where = if (d.kind == DocKind.TEXT) "${(d.progress * 100).toInt()}% read"
+            else "Page ${d.meta.page + 1} of ${d.meta.pageCount}"
+            Text(where, color = c.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+            ProgressLine(d.progress, Modifier.fillMaxWidth().padding(top = 6.dp))
+        }
+    }
+}
+
+@Composable
+private fun OpenedRow(d: Doc, nav: Nav) {
+    val c = LocalColors.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .docClick(d, nav)
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.weight(1f).padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Cover(d, 34.dp, 46.dp, showTitle = false)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(d.title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(d.folder.ifEmpty { "Library" }, color = c.muted, fontSize = 13.sp, maxLines = 1)
+            }
+            Text(relativeTime(d.meta.lastOpened), color = c.muted, fontSize = 13.sp)
+        }
+    }
+    Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(1.dp).background(c.hairline))
+}
+
+@Composable
+private fun ShelfView(s: Shelf, nav: Nav) {
+    val c = LocalColors.current
+    Column(Modifier.padding(top = 38.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .then(if (s.folderRel != null && s.folderRel.isNotEmpty()) Modifier.clickable { nav.open(Screen.Folder(s.folderRel)) } else Modifier)
+                .padding(horizontal = 20.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Text(s.name, color = c.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(plural(s.count, "file"), color = c.muted, fontSize = 13.sp)
+                if (s.folderRel != null && s.folderRel.isNotEmpty()) Icon(Ic.Chevron, c.muted, size = 14.dp)
+            }
+        }
+        if (s.docs.isEmpty()) {
+            Text(
+                "Empty. Tap + to add files here.",
+                color = c.muted, fontSize = 13.sp,
+                modifier = Modifier
+                    .padding(start = 20.dp, top = 14.dp)
+                    .then(if (s.folderRel != null) Modifier.clickable { nav.add(s.folderRel) } else Modifier),
+            )
+            Spacer(Modifier.height(10.dp))
+        } else {
+            LazyRow(
+                Modifier.padding(top = 14.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                items(s.docs, key = { it.relPath }) { d ->
+                    Cover(d, 84.dp, coverHeight(d), Modifier.docClick(d, nav))
+                }
+            }
+        }
+        Box(
+            Modifier
+                .padding(horizontal = 12.dp)
+                .fillMaxWidth()
+                .height(9.dp)
+                .shadow(4.dp, RoundedCornerShape(2.dp))
+                .background(c.shelf, RoundedCornerShape(2.dp)),
+        ) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.shelfShine))
+        }
+    }
+}
+
+@Composable
+fun DocRow(d: Doc, nav: Nav, showFolder: Boolean = true) {
+    val c = LocalColors.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .docClick(d, nav)
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Cover(d, 34.dp, 46.dp, showTitle = false)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(d.title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val bits = buildList {
+                if (showFolder) add(d.folder.ifEmpty { "Library" })
+                add(d.ext.uppercase())
+                add(fileSize(d.size))
+                progressLabel(d).takeIf { it.isNotEmpty() }?.let { add(it) }
+            }
+            Text(bits.joinToString(" · "), color = c.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (d.meta.pinned) Icon(Ic.Pin, c.muted, size = 16.dp, filled = true)
+    }
+}
+
+@Composable
+private fun EmptyLibrary(nav: Nav) {
+    val c = LocalColors.current
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(78.dp, 104.dp).shadow(3.dp, CoverShape).background(c.pageCover, CoverShape))
+        Spacer(Modifier.height(10.dp))
+        Text("Your shelves are empty", color = c.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold, fontSize = 22.sp)
+        Text(
+            "Add reports, research and notes from this phone, or send them from your laptop over Wi-Fi. They are kept in Documents/Shiori.",
+            color = c.muted, fontSize = 14.sp, lineHeight = 21.sp, textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Add files",
+            color = c.onPill, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+            modifier = Modifier
+                .background(c.pill, RoundedCornerShape(24.dp))
+                .clickable { nav.add("") }
+                .padding(horizontal = 26.dp, vertical = 13.dp),
+        )
+    }
+}
