@@ -6,6 +6,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -59,7 +60,7 @@ fun HomeScreen(state: LibraryState, nav: Nav) {
     var query by rememberSaveable { mutableStateOf("") }
 
     val reading = remember(state.docs) {
-        state.docs.filter { it.meta.lastOpened > 0 && !it.isFinished && (it.kind == DocKind.PDF || it.kind == DocKind.TEXT) }
+        state.docs.filter { it.meta.lastOpened > 0 && !it.isFinished && (it.kind == DocKind.PDF || it.kind == DocKind.TEXT || it.kind == DocKind.EPUB) }
             .sortedByDescending { it.meta.lastOpened }.take(12)
     }
     val opened = remember(state.docs) {
@@ -72,9 +73,9 @@ fun HomeScreen(state: LibraryState, nav: Nav) {
             for (f in state.folders) {
                 val docs = state.docs.filter { it.folder == f.relPath || it.folder.startsWith(f.relPath + "/") }
                     .sortedByDescending { maxOf(it.meta.lastOpened, it.modified) }
-                add(Shelf(f.name, f.relPath, docs.take(14), docs.size))
+                add(Shelf(f.name, f.relPath, docs, docs.size))
             }
-            if (loose.isNotEmpty()) add(Shelf("Not in a folder", "", loose.sortedByDescending { it.modified }.take(14), loose.size))
+            if (loose.isNotEmpty()) add(Shelf("Not in a folder", "", loose.sortedByDescending { it.modified }, loose.size))
         }
     }
     val continueDoc = reading.firstOrNull()
@@ -86,22 +87,20 @@ fun HomeScreen(state: LibraryState, nav: Nav) {
         ) {
             item {
                 Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().padding(start = 10.dp, end = 10.dp, top = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Shiori", color = c.muted, fontSize = 12.sp, lineHeight = 14.sp, fontFamily = ZenKaku)
+                        Text(
+                            "Library", color = c.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold,
+                            fontSize = 30.sp, lineHeight = 34.sp, letterSpacing = (-0.6).sp,
+                        )
+                    }
                     IconButton(if (searching) Ic.Close else Ic.Search, if (searching) "Close search" else "Search", {
                         searching = !searching; query = ""
                     })
                     IconButton(Ic.Sliders, "Settings", { nav.open(Screen.Settings) })
-                }
-            }
-            item {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Shiori", color = c.muted, fontSize = 14.sp, fontFamily = ZenKaku)
-                    Text(
-                        "Library", color = c.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold,
-                        fontSize = 58.sp, lineHeight = 61.sp, letterSpacing = (-1.4).sp,
-                    )
                 }
             }
 
@@ -191,7 +190,7 @@ fun Modifier.docClick(d: Doc, nav: Nav): Modifier =
 fun progressLabel(d: Doc): String = when {
     d.isFinished -> "Finished"
     d.meta.pageCount <= 0 -> ""
-    d.kind == DocKind.TEXT -> "${(d.progress * 100).toInt()}%"
+    d.kind == DocKind.TEXT || d.kind == DocKind.EPUB -> "${(d.progress * 100).toInt()}%"
     else -> "${(d.progress * 100).toInt()}%, page ${d.meta.page + 1}"
 }
 
@@ -237,7 +236,7 @@ private fun ContinueCard(d: Doc, nav: Nav) {
     val c = LocalColors.current
     Row(
         Modifier
-            .padding(start = 20.dp, end = 20.dp, top = 30.dp)
+            .padding(start = 20.dp, end = 20.dp, top = 18.dp)
             .fillMaxWidth()
             .docClick(d, nav),
         horizontalArrangement = Arrangement.spacedBy(18.dp),
@@ -250,7 +249,7 @@ private fun ContinueCard(d: Doc, nav: Nav) {
                 d.title, color = c.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold,
                 fontSize = 20.sp, lineHeight = 25.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
             )
-            val where = if (d.kind == DocKind.TEXT) "${(d.progress * 100).toInt()}% read"
+            val where = if (d.kind == DocKind.TEXT || d.kind == DocKind.EPUB) "${(d.progress * 100).toInt()}% read"
             else "Page ${d.meta.page + 1} of ${d.meta.pageCount}"
             Text(where, color = c.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
             ProgressLine(d.progress, Modifier.fillMaxWidth().padding(top = 6.dp))
@@ -284,14 +283,19 @@ private fun OpenedRow(d: Doc, nav: Nav) {
     Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(1.dp).background(c.hairline))
 }
 
+/** Most rows a shelf shows on the home screen before "Show all". */
+private const val ShelfRows = 3
+
 @Composable
 private fun ShelfView(s: Shelf, nav: Nav) {
     val c = LocalColors.current
-    Column(Modifier.padding(top = 38.dp)) {
+    val isFolder = s.folderRel != null && s.folderRel.isNotEmpty()
+    var expanded by rememberSaveable(s.name, s.folderRel) { mutableStateOf(false) }
+    Column(Modifier.padding(top = 34.dp)) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .then(if (s.folderRel != null && s.folderRel.isNotEmpty()) Modifier.clickable { nav.open(Screen.Folder(s.folderRel)) } else Modifier)
+                .then(if (isFolder) Modifier.clickable { nav.open(Screen.Folder(s.folderRel!!)) } else Modifier)
                 .padding(horizontal = 20.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Bottom,
@@ -299,7 +303,7 @@ private fun ShelfView(s: Shelf, nav: Nav) {
             Text(s.name, color = c.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(plural(s.count, "file"), color = c.muted, fontSize = 13.sp)
-                if (s.folderRel != null && s.folderRel.isNotEmpty()) Icon(Ic.Chevron, c.muted, size = 14.dp)
+                if (isFolder) Icon(Ic.Chevron, c.muted, size = 14.dp)
             }
         }
         if (s.docs.isEmpty()) {
@@ -311,28 +315,58 @@ private fun ShelfView(s: Shelf, nav: Nav) {
                     .then(if (s.folderRel != null) Modifier.clickable { nav.add(s.folderRel) } else Modifier),
             )
             Spacer(Modifier.height(10.dp))
-        } else {
-            LazyRow(
-                Modifier.padding(top = 14.dp),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                items(s.docs, key = { it.relPath }) { d ->
-                    Cover(d, 84.dp, coverHeight(d), Modifier.docClick(d, nav))
+            Plank()
+            return@Column
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // As many books as fit across, each 74 to 92 dp wide, then more rows below instead of scrolling sideways.
+            val side = 16.dp
+            val gap = 10.dp
+            val room = maxWidth - side * 2
+            val cols = ((room + gap) / (74.dp + gap)).toInt().coerceAtLeast(2)
+            val coverW = ((room - gap * (cols - 1)) / cols).coerceAtMost(92.dp)
+            val spacing = if (cols > 1) (room - coverW * cols) / (cols - 1) else 0.dp
+            val limit = cols * ShelfRows
+            val shown = if (expanded || s.docs.size <= limit) s.docs else s.docs.take(limit)
+            Column {
+                shown.chunked(cols).forEach { row ->
+                    Row(
+                        Modifier.padding(start = side, end = side, top = 18.dp).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(spacing),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        row.forEach { d -> Cover(d, coverW, coverHeight(d) * (coverW / 84.dp), Modifier.docClick(d, nav)) }
+                    }
+                    Plank()
+                }
+                if (s.docs.size > limit) {
+                    Text(
+                        if (expanded) "Show fewer" else "Show all ${s.docs.size}",
+                        color = c.muted, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .padding(start = 8.dp, top = 6.dp)
+                            .clickable { if (isFolder && !expanded) nav.open(Screen.Folder(s.folderRel!!)) else expanded = !expanded }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
                 }
             }
         }
-        Box(
-            Modifier
-                .padding(horizontal = 12.dp)
-                .fillMaxWidth()
-                .height(9.dp)
-                .shadow(4.dp, RoundedCornerShape(2.dp))
-                .background(c.shelf, RoundedCornerShape(2.dp)),
-        ) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(c.shelfShine))
-        }
+    }
+}
+
+/** The wooden edge books stand on. */
+@Composable
+private fun Plank() {
+    val c = LocalColors.current
+    Box(
+        Modifier
+            .padding(horizontal = 12.dp)
+            .fillMaxWidth()
+            .height(9.dp)
+            .shadow(4.dp, RoundedCornerShape(2.dp))
+            .background(c.shelf, RoundedCornerShape(2.dp)),
+    ) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.shelfShine))
     }
 }
 

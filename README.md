@@ -15,16 +15,19 @@ You don't need a computer.
 
 A new build is made every time code is pushed to `main`. Installing a newer build over the old one keeps your files, progress and highlights.
 
-## What's in version 0.1
+## What's in version 0.2
 
-- **Library**: bookshelves for each folder, Continue reading, and a Recent section (Reading and Last opened). Pinned files get their own shelf.
+- **Library**: a compact header, bookshelves for each folder that wrap onto more rows (up to three, then "Show all"), Continue reading, and a Recent section (Reading and Last opened). Pinned files get their own shelf.
 - **Folders**: real folders you can create, nest, rename, color and delete.
-- **Reader**: full screen and warm, with Warm, Paper and Night page colors and small controls that hide when you tap.
-  - PDFs: swipe to turn pages, pinch or double-tap to zoom, bookmarks, go to page.
-  - Text and Markdown: adjustable text size; press and hold a paragraph to highlight it.
-  - Pictures: zoom and pan.
-  - Other files (Word, Excel...): open in another app.
-- **Highlights**: every highlight with its quote, file and page, filtered by folder; add notes; share them all as text.
+- **Reader**: full screen and warm, with Warm, Paper and Night page colors and small controls that hide when you tap. Choose a layout in **Aa**:
+  - **Book**: turn pages sideways, like a printed book (the default).
+  - **Scroll**: read top to bottom in one long column, with every PDF page at its own size.
+- **PDFs**: pinch or double-tap to zoom, bookmarks, contents, go to page. Press and hold a word, then drag, to highlight it; drag the round grips to adjust. Scanned pages have no words to select, so use **Save a quote** for those.
+- **EPUB books**: text that flows to fit the screen, with chapters, pictures, contents and adjustable text size. In Book layout, swipe or tap the edges of the page to turn it. Books locked with DRM can't be opened.
+- **Text and Markdown**: the same reflowing reader as EPUB.
+- **Highlights**: select exact words in PDFs, EPUBs and text files, in four colors. Tap a highlight to change its color, add a note or remove it. The Highlights tab lists them all with file and page, filtered by folder, and shares them as text.
+- **Open with**: Shiori appears when you open a PDF, EPUB or text file from a file manager. Files from elsewhere are copied into the library first.
+- **Pictures**: zoom and pan. **Other files** (Word, Excel...): open in another app.
 - **Mark as finished**, from the reader or by pressing and holding a file.
 - **Add from laptop**: the phone shows an address and a PIN; open it in a laptop browser on the same Wi-Fi and drag files in. The same page has **Download everything** for a .zip backup.
 - **Recently deleted**: deleted files and folders are kept for 30 days.
@@ -49,7 +52,7 @@ You can add or remove files with a USB cable or any file app; Shiori picks up th
 
 ## Building it yourself
 
-Kotlin and Jetpack Compose, minimum Android 8.0 (API 26). With Android Studio, open the folder and run. From a terminal with the Android SDK installed:
+Kotlin and Jetpack Compose, minimum Android 8.0 (API 26). PDFs are drawn with [PdfiumAndroid](https://github.com/johngray1965/PdfiumAndroidKt) (pdfium, Apache 2.0) and EPUB chapters are read with [jsoup](https://jsoup.org) (MIT). With Android Studio, open the folder and run. From a terminal with the Android SDK installed:
 
 ```
 ./gradlew assembleDebug

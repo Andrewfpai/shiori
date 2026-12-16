@@ -57,6 +57,7 @@ object MetaStore {
         o.optJSONArray("highlights")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val h = arr.getJSONObject(i)
+                val rects = h.optJSONArray("rects")
                 meta.highlights += Highlight(
                     id = h.getString("id"),
                     docPath = h.getString("doc"),
@@ -65,6 +66,17 @@ object MetaStore {
                     color = h.optInt("color"),
                     note = h.optString("note"),
                     created = h.optLong("created"),
+                    rects = buildList {
+                        if (rects != null) for (j in 0 until rects.length()) {
+                            val r = rects.optJSONArray(j) ?: continue
+                            if (r.length() == 4) {
+                                add(PageRect(r.optDouble(0).toFloat(), r.optDouble(1).toFloat(), r.optDouble(2).toFloat(), r.optDouble(3).toFloat()))
+                            }
+                        }
+                    },
+                    startChar = h.optInt("start", -1),
+                    endPara = h.optInt("endPara", -1),
+                    endChar = h.optInt("end", -1),
                 )
             }
         }
@@ -81,6 +93,8 @@ object MetaStore {
         }
         return meta
     }
+
+    private fun round4(f: Float): Double = Math.round(f * 10000.0) / 10000.0
 
     private fun toJson(meta: Meta): JSONObject {
         val docs = JSONObject()
@@ -102,6 +116,12 @@ object MetaStore {
             highlights.put(JSONObject().apply {
                 put("id", h.id); put("doc", h.docPath); put("page", h.page); put("text", h.text)
                 put("color", h.color); if (h.note.isNotEmpty()) put("note", h.note); put("created", h.created)
+                if (h.rects.isNotEmpty()) {
+                    put("rects", JSONArray().apply {
+                        for (r in h.rects) put(JSONArray().put(round4(r.l)).put(round4(r.t)).put(round4(r.r)).put(round4(r.b)))
+                    })
+                }
+                if (h.startChar >= 0) { put("start", h.startChar); put("endPara", h.endPara); put("end", h.endChar) }
             })
         }
         val trash = JSONArray()

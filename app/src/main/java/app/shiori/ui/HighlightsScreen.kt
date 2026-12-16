@@ -70,10 +70,19 @@ fun HighlightsScreen(state: LibraryState, nav: Nav) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 130.dp)) {
             item {
                 Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().padding(start = 10.dp, end = 10.dp, top = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(Ic.Sliders, "Settings", { nav.open(Screen.Settings) })
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "${plural(count, "highlight")} in ${plural(shown.size, "file")}",
+                            color = c.muted, fontSize = 12.sp, lineHeight = 14.sp,
+                        )
+                        Text(
+                            "Highlights", color = c.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold,
+                            fontSize = 30.sp, lineHeight = 34.sp, letterSpacing = (-0.6).sp,
+                        )
+                    }
                     IconButton(Ic.Share, "Share highlights", {
                         if (count == 0) nav.toast("No highlights to share yet")
                         else {
@@ -85,18 +94,7 @@ fun HighlightsScreen(state: LibraryState, nav: Nav) {
                             context.startActivity(Intent.createChooser(send, "Share highlights"))
                         }
                     })
-                }
-            }
-            item {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        "${plural(count, "highlight")} in ${plural(shown.size, "file")}",
-                        color = c.muted, fontSize = 14.sp,
-                    )
-                    Text(
-                        "Highlights", color = c.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold,
-                        fontSize = 52.sp, lineHeight = 57.sp, letterSpacing = (-1.3).sp,
-                    )
+                    IconButton(Ic.Sliders, "Settings", { nav.open(Screen.Settings) })
                 }
             }
             if (byDoc.isEmpty()) {
@@ -107,7 +105,7 @@ fun HighlightsScreen(state: LibraryState, nav: Nav) {
                             color = c.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold, fontSize = 20.sp,
                         )
                         Text(
-                            "In the reader, press and hold a paragraph and pick a color. For a PDF, open … and choose Save a quote. Every highlight is kept here with its file and page.",
+                            "In any book or PDF, press and hold a word, drag to select more, then pick a color. Every highlight is kept here with its file and page.",
                             color = c.muted, fontSize = 14.sp, lineHeight = 21.sp,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             modifier = Modifier.padding(top = 10.dp),
@@ -213,7 +211,11 @@ private fun QuoteItem(h: Highlight, doc: Doc, modifier: Modifier) {
     }
 }
 
-fun pageWord(doc: Doc) = if (doc.kind == DocKind.TEXT) "Paragraph" else "Page"
+fun pageWord(doc: Doc) = when (doc.kind) {
+    DocKind.TEXT -> "Paragraph"
+    DocKind.EPUB -> "Location"
+    else -> "Page"
+}
 
 private fun exportText(groups: List<Pair<Doc, List<Highlight>>>): String = buildString {
     for ((doc, list) in groups) {

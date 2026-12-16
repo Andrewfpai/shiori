@@ -186,6 +186,69 @@ object Library {
         dest
     }
 
+    /**
+     * A file another app (such as a file manager) asked Shiori to open. Returns its path in the library:
+     * the file itself when it already lives in Documents/Shiori, the copy made earlier when the same file
+     * was opened before, or a new copy at the top of the library.
+     */
+    suspend fun resolveIncoming(resolver: ContentResolver, uri: Uri): String = locked {
+        val rootCanon = root.canonicalFile
+        realFileFor(resolver, uri)?.canonicalFile?.let { f ->
+            if (f.isFile && f.path.startsWith(rootCanon.path + File.separator)) {
+                val rel = f.relativeTo(rootCanon).invariantSeparatorsPath
+                if (!rel.startsWith("$META_DIR/")) {
+                    if (files.none { it.rel == rel }) { scan(); publish() }
+                    return@locked rel
+                }
+            }
+        }
+        var name = cleanFileName(displayName(resolver, uri) ?: "file")
+        if (!name.contains('.')) {
+            when (resolver.getType(uri)) {
+                "application/pdf" -> name += ".pdf"
+                "application/epub+zip" -> name += ".epub"
+                "text/markdown" -> name += ".md"
+                "text/plain" -> name += ".txt"
+            }
+        }
+        val size = sizeOf(resolver, uri)
+        if (size != null) {
+            files.firstOrNull { it.file.name.equals(name, ignoreCase = true) && it.size == size }?.let { return@locked it.rel }
+        }
+        val input = resolver.openInputStream(uri) ?: throw IOException("Could not read that file")
+        val dest = uniqueFile(root, name)
+        input.use { copyInto(it, dest) }
+        scan(); publish()
+        relOf(dest)
+    }
+
+    /** The file on the phone's storage behind a link from another app, when it can be worked out. */
+    private fun realFileFor(resolver: ContentResolver, uri: Uri): File? = try {
+        when {
+            uri.scheme == "file" -> uri.path?.let { File(it) }
+            uri.authority == "com.android.externalstorage.documents" -> {
+                val id = android.provider.DocumentsContract.getDocumentId(uri)
+                val type = id.substringBefore(':')
+                val path = id.substringAfter(':', "")
+                if (type.equals("primary", ignoreCase = true)) File(Environment.getExternalStorageDirectory(), path) else null
+            }
+            else -> resolver.query(uri, arrayOf("_data"), null, null, null)?.use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) c.getString(0)?.let { File(it) } else null
+            }
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun sizeOf(resolver: ContentResolver, uri: Uri): Long? = try {
+        if (uri.scheme == "file") uri.path?.let { File(it).length() }
+        else resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null
+        }
+    } catch (e: Exception) {
+        null
+    }
+
     private fun copyInto(input: InputStream, dest: File) {
         val tmp = File(dest.parentFile, ".${dest.name}.part")
         try {
@@ -306,8 +369,21 @@ object Library {
 
     // ---------- highlights ----------
 
-    suspend fun addHighlight(docRel: String, page: Int, text: String, color: Int, note: String = ""): Highlight = locked {
-        val h = Highlight(UUID.randomUUID().toString(), docRel, page, text.trim(), color, note.trim(), System.currentTimeMillis())
+    suspend fun addHighlight(
+        docRel: String,
+        page: Int,
+        text: String,
+        color: Int,
+        note: String = "",
+        rects: List<PageRect> = emptyList(),
+        startChar: Int = -1,
+        endPara: Int = -1,
+        endChar: Int = -1,
+    ): Highlight = locked {
+        val h = Highlight(
+            UUID.randomUUID().toString(), docRel, page, text.trim(), color, note.trim(), System.currentTimeMillis(),
+            rects, startChar, endPara, endChar,
+        )
         meta.highlights += h
         save(); publish()
         h

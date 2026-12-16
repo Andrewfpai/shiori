@@ -12,8 +12,11 @@ android {
         applicationId = "app.shiori"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+
+        // The PDF engine (pdfium) ships native code. Phones are ARM; x86_64 is for the emulator.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
     signingConfigs {
@@ -63,5 +66,10 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.nanohttpd:nanohttpd:2.3.1")
+    // PDF pages with their text, so a reader can select and highlight words.
+    // 1.0.32 is the newest release built with Kotlin 2.0, like this app.
+    implementation("io.legere:pdfiumandroid:1.0.32")
+    // Reads the XHTML chapters inside EPUB books.
+    implementation("org.jsoup:jsoup:1.18.3")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

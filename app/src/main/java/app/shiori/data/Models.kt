@@ -2,10 +2,11 @@ package app.shiori.data
 
 import java.io.File
 
-enum class DocKind { PDF, TEXT, IMAGE, OTHER }
+enum class DocKind { PDF, EPUB, TEXT, IMAGE, OTHER }
 
 fun kindOf(ext: String): DocKind = when (ext.lowercase()) {
     "pdf" -> DocKind.PDF
+    "epub" -> DocKind.EPUB
     "txt", "md", "markdown", "text", "csv", "log", "json" -> DocKind.TEXT
     "jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif" -> DocKind.IMAGE
     else -> DocKind.OTHER
@@ -51,15 +52,37 @@ data class Folder(
     val name: String get() = relPath.substringAfterLast('/')
 }
 
+/** A rectangle on a PDF page, as fractions of the page's width and height, measured from the top left. */
+data class PageRect(val l: Float, val t: Float, val r: Float, val b: Float)
+
 data class Highlight(
     val id: String,
     val docPath: String,
+    /** PDF: the page. Text and EPUB: the paragraph where the highlight starts. */
     val page: Int,
     val text: String,
     val color: Int,
     val note: String,
     val created: Long,
-)
+    /** PDF: where the words sit on the page. Empty for older quotes typed by hand. */
+    val rects: List<PageRect> = emptyList(),
+    /** Text and EPUB: first character inside [page]'s paragraph. -1 means the whole paragraph. */
+    val startChar: Int = -1,
+    /** Text and EPUB: the paragraph and character (exclusive) where it ends. */
+    val endPara: Int = -1,
+    val endChar: Int = -1,
+) {
+    val lastPara: Int get() = if (startChar < 0) page else maxOf(endPara, page)
+
+    /** The characters of paragraph [para] (of length [len]) this highlight covers, or null. */
+    fun rangeIn(para: Int, len: Int): IntRange? {
+        if (startChar < 0) return if (para == page) 0 until len else null
+        if (para < page || para > lastPara) return null
+        val s = if (para == page) startChar.coerceIn(0, len) else 0
+        val e = if (para == lastPara) endChar.coerceIn(0, len) else len
+        return if (e > s) s until e else null
+    }
+}
 
 data class TrashItem(
     val id: String,

@@ -21,6 +21,14 @@ class AppSettings(context: Context) {
     var textSize by mutableIntStateOf(prefs.getInt("textSize", 17))
         private set
 
+    /** How PDFs, EPUBs and text files are laid out: "book" turns pages sideways, "scroll" reads top to bottom. */
+    var layout by mutableStateOf(prefs.getString("layout", "book") ?: "book")
+        private set
+
+    fun updateLayout(mode: String) {
+        layout = mode; prefs.edit().putString("layout", mode).apply()
+    }
+
     fun updateTheme(mode: String) {
         themeMode = mode; prefs.edit().putString("theme", mode).apply()
     }

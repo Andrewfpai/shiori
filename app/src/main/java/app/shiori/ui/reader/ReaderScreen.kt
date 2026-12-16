@@ -18,19 +18,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -40,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,10 +42,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,9 +59,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,23 +71,18 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
@@ -120,14 +105,11 @@ import app.shiori.ui.theme.Literata
 import app.shiori.ui.theme.ReaderTheme
 import app.shiori.ui.theme.ReaderThemes
 import app.shiori.ui.theme.Ribbon
-import app.shiori.ui.theme.ZenKaku
 import app.shiori.ui.theme.readerTheme
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.roundToInt
 
 @Composable
 fun ReaderScreen(rel: String, startPage: Int?, state: LibraryState, settings: AppSettings, nav: Nav) {
@@ -146,7 +128,7 @@ fun ReaderScreen(rel: String, startPage: Int?, state: LibraryState, settings: Ap
     val highlights = remember(state.highlights, rel) { state.highlights.filter { it.docPath == rel } }
     when (doc.kind) {
         DocKind.PDF -> PdfReader(doc, startPage, t, settings, nav, highlights)
-        DocKind.TEXT -> TextReader(doc, startPage, t, settings, nav, highlights)
+        DocKind.EPUB, DocKind.TEXT -> FlowReader(doc, startPage, t, settings, nav, highlights)
         DocKind.IMAGE -> ImageReader(doc, t, settings, nav, highlights)
         DocKind.OTHER -> OtherFile(doc, t, nav)
     }
@@ -200,30 +182,38 @@ private val RibbonShape = GenericShape { size, _ ->
     lineTo(size.width / 2f, size.height * 0.8f); lineTo(0f, size.height); close()
 }
 
+/** What the Go to page dialog needs: how many pages, which one is showing, and how to go to one. */
+internal class GoTo(val count: Int, val current: Int, val go: (Int) -> Unit)
+
 @Composable
-private fun ReaderFrame(
+internal fun ReaderFrame(
     doc: Doc,
     t: ReaderTheme,
     settings: AppSettings,
     nav: Nav,
     highlights: List<Highlight>,
-    page: Int,
+    /** Where the reader is, as stored for bookmarks and quotes: a PDF page, or a paragraph in text. */
+    position: Int,
+    bookmarked: Boolean,
     pageLabel: String,
     quietLabel: String,
     chrome: Boolean,
     onToggleChrome: () -> Unit,
     textControls: Boolean,
-    onGoTo: ((Int) -> Unit)?,
-    pageCount: Int,
+    layoutControls: Boolean,
+    goTo: GoTo?,
+    /** Jumps to a stored position (a bookmark or a contents entry). Null hides bookmarks. */
+    onJump: ((Int) -> Unit)?,
     canQuote: Boolean,
     content: @Composable BoxScope.() -> Unit,
+    bookmarkLabel: (Int) -> String = { "Page ${it + 1}" },
+    contents: List<Pair<String, Int>> = emptyList(),
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     val context = LocalContext.current
     var sheet by remember { mutableStateOf<String?>(null) }
-    var goTo by remember { mutableStateOf(false) }
+    var goToOpen by remember { mutableStateOf(false) }
     var quote by remember { mutableStateOf(false) }
-    val bookmarked = page in doc.meta.bookmarks
     BackHandler(sheet != null) { sheet = null }
 
     Box(
@@ -283,19 +273,19 @@ private fun ReaderFrame(
                             .height(44.dp)
                             .clip(RoundedCornerShape(22.dp))
                             .background(t.pillBg)
-                            .clickable(enabled = onGoTo != null) { goTo = true }
+                            .clickable(enabled = goTo != null) { goToOpen = true }
                             .padding(horizontal = 18.dp),
                         contentAlignment = Alignment.Center,
                     ) { Text(pageLabel, color = t.pillFg, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
-                    if (pageCount > 0) {
+                    if (onJump != null) {
                         RoundPill(t, if (bookmarked) "Remove bookmark" else "Bookmark this page", {
                             nav.run {
-                                val added = Library.toggleBookmark(doc.relPath, page)
+                                val added = Library.toggleBookmark(doc.relPath, position)
                                 nav.toast(if (added) "Bookmarked" else "Bookmark removed")
                             }
                         }) { Icon(Ic.Bookmark, t.pillFg, size = 17.dp, stroke = 1.8f, filled = bookmarked) }
                     }
-                    RoundPill(t, "Page color and text size", { sheet = "type" }) {
+                    RoundPill(t, "Page color, layout and text size", { sheet = "type" }) {
                         Text("Aa", color = t.pillFg, fontFamily = Literata, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     }
                     RoundPill(t, "More options", { sheet = "more" }) { Icon(Ic.Dots, t.pillFg, size = 18.dp) }
@@ -306,7 +296,7 @@ private fun ReaderFrame(
             Text(
                 quietLabel,
                 color = t.muted, fontSize = 12.sp,
-                modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 18.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 16.dp),
             )
         }
 
@@ -333,6 +323,32 @@ private fun ReaderFrame(
                     }
                 }
             }
+            if (layoutControls) {
+                Text("Layout", color = t.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
+                Row(
+                    Modifier.fillMaxWidth().background(t.bg, RoundedCornerShape(26.dp)).padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    listOf("book" to "Book", "scroll" to "Scroll").forEach { (id, label) ->
+                        val on = settings.layout == id
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(if (on) t.pillBg else Color.Transparent)
+                                .clickable { settings.updateLayout(id) }
+                                .padding(vertical = 9.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(label, color = if (on) t.pillFg else t.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Text(
+                                if (id == "book") "Swipe to turn pages" else "Scroll top to bottom",
+                                color = if (on) t.pillFg.copy(alpha = 0.75f) else t.muted, fontSize = 11.sp,
+                            )
+                        }
+                    }
+                }
+            }
             if (textControls) {
                 Text("Text size", color = t.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
                 Row(
@@ -350,7 +366,7 @@ private fun ReaderFrame(
                 }
             } else {
                 Text(
-                    "Pinch or double-tap a page to zoom.",
+                    "Pinch or double-tap a page to zoom. Press and hold words to highlight them.",
                     color = t.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp),
                 )
             }
@@ -372,10 +388,11 @@ private fun ReaderFrame(
             ReaderRow(t, "Highlights in this file (${highlights.size})", swatch = t.highlights[0]) {
                 sheet = null; nav.open(Screen.Highlights)
             }
-            if (canQuote) ReaderRow(t, "Save a quote from this page") { sheet = null; quote = true }
-            if (onGoTo != null) ReaderRow(t, "Go to page") { sheet = null; goTo = true }
+            if (contents.isNotEmpty() && onJump != null) ReaderRow(t, "Contents") { sheet = "contents" }
+            if (canQuote) ReaderRow(t, "Save a quote by typing it") { sheet = null; quote = true }
+            if (goTo != null) ReaderRow(t, "Go to page") { sheet = null; goToOpen = true }
             ReaderRow(t, "Open in another app") { sheet = null; openExternally(context, doc, nav.toast) }
-            if (doc.meta.bookmarks.isNotEmpty() && onGoTo != null) {
+            if (doc.meta.bookmarks.isNotEmpty() && onJump != null) {
                 Text("Bookmarks", color = t.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp, bottom = 8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(doc.meta.bookmarks.sorted()) { p ->
@@ -384,23 +401,41 @@ private fun ReaderFrame(
                                 .height(40.dp)
                                 .clip(RoundedCornerShape(20.dp))
                                 .border(1.dp, t.muted.copy(alpha = 0.4f), RoundedCornerShape(20.dp))
-                                .clickable { sheet = null; onGoTo(p) }
+                                .clickable { sheet = null; onJump(p) }
                                 .padding(horizontal = 16.dp),
                             contentAlignment = Alignment.Center,
-                        ) { Text(if (doc.kind == DocKind.TEXT) "¶ ${p + 1}" else "Page ${p + 1}", color = t.ink, fontSize = 14.sp) }
+                        ) { Text(bookmarkLabel(p), color = t.ink, fontSize = 14.sp) }
                     }
+                }
+            }
+        }
+
+        Sheet(visible = sheet == "contents", onDismiss = { sheet = null }, background = t.sheet, handle = t.muted) {
+            Text("Contents", color = t.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, modifier = Modifier.padding(bottom = 6.dp))
+            LazyColumn(Modifier.heightIn(max = 460.dp)) {
+                items(contents) { (label, target) ->
+                    val indent = label.takeWhile { it == ' ' }.length / 4
+                    Text(
+                        label.trim(),
+                        color = t.ink, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 46.dp)
+                            .clickable { sheet = null; onJump?.invoke(target) }
+                            .padding(start = (indent * 16).dp, top = 12.dp, bottom = 12.dp),
+                    )
                 }
             }
         }
     }
 
-    if (goTo && onGoTo != null) {
-        GoToDialog(pageCount, page, t, onDismiss = { goTo = false }) { goTo = false; onGoTo(it) }
+    if (goToOpen && goTo != null) {
+        GoToDialog(goTo.count, goTo.current, t, onDismiss = { goToOpen = false }) { goToOpen = false; goTo.go(it) }
     }
     if (quote) {
         QuoteDialog(t, onDismiss = { quote = false }) { text, color, note ->
             quote = false
-            nav.run { Library.addHighlight(doc.relPath, page, text, color, note); nav.toast("Saved to Highlights, page ${page + 1}") }
+            nav.run { Library.addHighlight(doc.relPath, position, text, color, note); nav.toast("Saved to Highlights, page ${position + 1}") }
         }
     }
 }
@@ -419,7 +454,7 @@ private fun RoundPill(t: ReaderTheme, label: String, onClick: () -> Unit, conten
 }
 
 @Composable
-private fun PillText(text: String, t: ReaderTheme, onClick: () -> Unit) {
+internal fun PillText(text: String, t: ReaderTheme, onClick: () -> Unit) {
     Text(
         text, color = t.pillFg, fontSize = 15.sp, fontWeight = FontWeight.Medium,
         modifier = Modifier.clip(RoundedCornerShape(24.dp)).background(t.pillBg).clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 13.dp),
@@ -481,7 +516,10 @@ private fun QuoteDialog(t: ReaderTheme, onDismiss: () -> Unit, onSave: (String, 
         title = { Text("Save a quote", color = t.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Type or paste the words you want to keep. In most PDF apps you can copy text with a long press.", color = t.muted, fontSize = 13.sp, lineHeight = 19.sp)
+                Text(
+                    "For pages whose words can't be selected, such as scans: type or paste the words you want to keep.",
+                    color = t.muted, fontSize = 13.sp, lineHeight = 19.sp,
+                )
                 OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("Quote") }, minLines = 3, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Note (optional)") }, modifier = Modifier.fillMaxWidth())
                 Row {
@@ -508,10 +546,88 @@ private fun QuoteDialog(t: ReaderTheme, onDismiss: () -> Unit, onSave: (String, 
     )
 }
 
-// ---------- PDF ----------
+@Composable
+internal fun NoteDialog(t: ReaderTheme, initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var note by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = t.sheet,
+        title = { Text(if (initial.isBlank()) "Add a note" else "Edit note", color = t.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold) },
+        text = {
+            OutlinedTextField(
+                value = note, onValueChange = { note = it }, label = { Text("Note") }, minLines = 3,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = { TextButton(onClick = { onSave(note) }) { Text("Save", color = t.ink, fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = t.muted) } },
+    )
+}
+
+// ---------- selecting and highlighting, shared by the PDF and text readers ----------
+
+/**
+ * The bar shown while words are selected, or when a saved highlight is tapped.
+ * For a new selection it offers colors and Copy; for a saved highlight, colors, Note and Remove.
+ */
+@Composable
+internal fun BoxScope.HighlightBar(
+    t: ReaderTheme,
+    existing: Highlight?,
+    onColor: (Int) -> Unit,
+    onCopy: () -> Unit,
+    onNote: () -> Unit,
+    onRemove: () -> Unit,
+    onClose: () -> Unit,
+) {
+    Row(
+        Modifier
+            .align(Alignment.BottomCenter)
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(start = 12.dp, end = 12.dp, bottom = 24.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(26.dp))
+            .background(t.pillBg)
+            .pointerInput(Unit) { detectTapGestures { } }
+            .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (existing == null) Text("Highlight", color = t.pillFg, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(end = 2.dp))
+        t.highlights.forEachIndexed { ci, hex ->
+            Box(
+                Modifier.size(38.dp, 44.dp).clickable { onColor(ci) }.semantics { contentDescription = "Highlight " + HighlightNames[ci].lowercase() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier.size(22.dp).background(hex, CircleShape)
+                        .border(if (existing?.color == ci) 2.dp else 0.dp, if (existing?.color == ci) t.pillFg else Color.Transparent, CircleShape),
+                )
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        if (existing != null) {
+            BarText("Note", t, onNote)
+            BarText("Remove", t, onRemove)
+        } else {
+            BarText("Copy", t, onCopy)
+        }
+        Box(
+            Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClose).semantics { contentDescription = "Close" },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Ic.Close, t.pillFg, size = 16.dp, stroke = 2f) }
+    }
+}
+
+@Composable
+private fun BarText(label: String, t: ReaderTheme, onClick: () -> Unit) {
+    Text(
+        label, color = t.pillFg, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+        modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 12.dp),
+    )
+}
 
 /** Maps white paper to the theme's page color and black ink to the theme's ink. */
-private fun themeFilter(t: ReaderTheme): ColorFilter? {
+internal fun themeFilter(t: ReaderTheme): ColorFilter? {
     if (t.id == "paper") return null
     val bg = t.bg; val ink = t.ink
     return ColorFilter.colorMatrix(
@@ -523,297 +639,6 @@ private fun themeFilter(t: ReaderTheme): ColorFilter? {
                 0f, 0f, 0f, 1f, 0f,
             ),
         ),
-    )
-}
-
-@Composable
-private fun PdfReader(doc: Doc, startPage: Int?, t: ReaderTheme, settings: AppSettings, nav: Nav, highlights: List<Highlight>) {
-    val path = doc.file.path
-    val rel = doc.relPath
-    val opened = remember(path) { runCatching { PdfDoc(doc.file) } }
-    DisposableEffect(path) { onDispose { opened.getOrNull()?.close() } }
-    val pdf = opened.getOrNull()
-    if (pdf == null || pdf.pageCount == 0) {
-        OtherFile(doc, t, nav, "This PDF can't be shown here. It may be locked with a password or damaged.")
-        return
-    }
-    val count = pdf.pageCount
-    val pager = rememberPagerState(initialPage = (startPage ?: doc.meta.page).coerceIn(0, count - 1)) { count }
-    val scope = rememberCoroutineScope()
-    var chrome by remember { mutableStateOf(true) }
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
-    val filter = remember(t.id) { themeFilter(t) }
-
-    LaunchedEffect(path) { Library.recordOpen(rel, count); delay(2500); chrome = false }
-    LaunchedEffect(pager) {
-        snapshotFlow { pager.currentPage }.collectLatest { delay(400); Library.setPage(rel, it, count) }
-    }
-    LaunchedEffect(pager.currentPage) { scale = 1f; offset = Offset.Zero }
-
-    ReaderFrame(
-        doc, t, settings, nav, highlights,
-        page = pager.currentPage,
-        pageLabel = "Page ${pager.currentPage + 1} of $count",
-        quietLabel = "${pager.currentPage + 1}",
-        chrome = chrome, onToggleChrome = { chrome = !chrome },
-        textControls = false,
-        onGoTo = { p -> scope.launch { pager.scrollToPage(p) } },
-        pageCount = count,
-        canQuote = true,
-        content = {
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val wPx = constraints.maxWidth.toFloat()
-                val hPx = constraints.maxHeight.toFloat()
-                fun clamp(o: Offset, s: Float) = Offset(
-                    o.x.coerceIn(-(s - 1) * wPx / 2, (s - 1) * wPx / 2),
-                    o.y.coerceIn(-(s - 1) * hPx / 2, (s - 1) * hPx / 2),
-                )
-                HorizontalPager(
-                    state = pager,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(wPx, hPx) {
-                            awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                                do {
-                                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                                    val pressed = event.changes.count { it.pressed }
-                                    if (pressed >= 2) {
-                                        val s = (scale * event.calculateZoom()).coerceIn(1f, 4f)
-                                        scale = s
-                                        offset = clamp(offset + event.calculatePan(), s)
-                                        event.changes.forEach { it.consume() }
-                                    } else if (pressed == 1 && scale > 1.01f) {
-                                        val pan = event.calculatePan()
-                                        if (pan != Offset.Zero) {
-                                            offset = clamp(offset + pan, scale)
-                                            event.changes.forEach { it.consume() }
-                                        }
-                                    }
-                                } while (event.changes.any { it.pressed })
-                                if (scale < 1.05f) { scale = 1f; offset = Offset.Zero }
-                            }
-                        }
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onTap = { chrome = !chrome },
-                                onDoubleTap = { if (scale > 1.01f) { scale = 1f; offset = Offset.Zero } else scale = 2.2f },
-                            )
-                        },
-                    beyondViewportPageCount = 1,
-                    userScrollEnabled = scale <= 1.01f,
-                    key = { it },
-                ) { i ->
-                    val current = i == pager.currentPage
-                    PdfPage(pdf, i, wPx.toInt(), filter, if (current) scale else 1f, if (current) offset else Offset.Zero)
-                }
-            }
-        },
-    )
-}
-
-@Composable
-private fun PdfPage(pdf: PdfDoc, index: Int, widthPx: Int, filter: ColorFilter?, scale: Float, offset: Offset) {
-    val bmp by produceState<ImageBitmap?>(null, index, widthPx) {
-        value = pdf.render(index, (widthPx * 1.6f).toInt())?.asImageBitmap()
-    }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        bmp?.let {
-            Image(
-                it, "Page ${index + 1}",
-                Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = scale; scaleY = scale
-                        translationX = offset.x; translationY = offset.y
-                    },
-                contentScale = ContentScale.Fit,
-                colorFilter = filter,
-            )
-        }
-    }
-}
-
-// ---------- plain text and Markdown ----------
-
-private data class Para(val text: String, val heading: Boolean)
-
-private fun readParagraphs(file: File): List<Para> {
-    val raw = file.inputStream().use { input ->
-        val bytes = input.readNBytesCompat(6 * 1024 * 1024)
-        String(bytes, Charsets.UTF_8)
-    }.replace("\r\n", "\n").replace('\r', '\n').removePrefix("﻿")
-    var blocks = raw.split(Regex("\\n\\s*\\n"))
-    if (blocks.size <= 2 && raw.count { it == '\n' } > 20) blocks = raw.split('\n')
-    return blocks.map { it.trim() }.filter { it.isNotEmpty() }.map { b ->
-        if (b.startsWith("#")) Para(b.trimStart('#').trim(), heading = true)
-        else Para(b.lines().joinToString(" ") { it.trim() }, heading = false)
-    }
-}
-
-private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
-    val out = java.io.ByteArrayOutputStream()
-    val buf = ByteArray(64 * 1024)
-    var total = 0
-    while (total < max) {
-        val n = read(buf, 0, minOf(buf.size, max - total))
-        if (n < 0) break
-        out.write(buf, 0, n); total += n
-    }
-    return out.toByteArray()
-}
-
-@Composable
-private fun TextReader(doc: Doc, startPage: Int?, t: ReaderTheme, settings: AppSettings, nav: Nav, highlights: List<Highlight>) {
-    val path = doc.file.path
-    val rel = doc.relPath
-    val paras by produceState<List<Para>?>(null, path) {
-        value = withContext(Dispatchers.IO) { runCatching { readParagraphs(doc.file) }.getOrDefault(emptyList()) }
-    }
-    val list = paras
-    if (list == null) {
-        Box(Modifier.fillMaxSize().background(t.bg))
-        return
-    }
-    if (list.isEmpty()) {
-        OtherFile(doc, t, nav, "This file is empty, or its text can't be read.")
-        return
-    }
-    val count = list.size
-    val start = (startPage ?: doc.meta.page).coerceIn(0, count - 1)
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = if (start == 0) 0 else start + 1)
-    val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
-    var chrome by remember { mutableStateOf(true) }
-    var sel by remember { mutableStateOf<Int?>(null) }
-    val byPara = remember(highlights) { highlights.associateBy { it.page } }
-    val page = (listState.firstVisibleItemIndex - 1).coerceIn(0, count - 1)
-    val size = settings.textSize
-    BackHandler(sel != null) { sel = null }
-
-    LaunchedEffect(path) { Library.recordOpen(rel, count); delay(2500); chrome = false }
-    LaunchedEffect(listState) {
-        snapshotFlow { (listState.firstVisibleItemIndex - 1).coerceIn(0, count - 1) }
-            .collectLatest { delay(600); Library.setPage(rel, it, count) }
-    }
-
-    ReaderFrame(
-        doc, t, settings, nav, highlights,
-        page = page,
-        pageLabel = "${((page + 1) * 100) / count}%",
-        quietLabel = "${((page + 1) * 100) / count}%",
-        chrome = chrome && sel == null,
-        onToggleChrome = { if (sel != null) sel = null else chrome = !chrome },
-        textControls = true,
-        onGoTo = { p -> scope.launch { listState.scrollToItem(p + 1) } },
-        pageCount = count,
-        canQuote = false,
-        content = {
-            val body = TextStyle(
-                color = t.ink, fontFamily = Literata, fontSize = size.sp, lineHeight = (size * 1.65f).sp,
-                textAlign = TextAlign.Justify, textIndent = TextIndent(firstLine = 1.4.em),
-            )
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 76.dp, bottom = 120.dp),
-            ) {
-                item {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(doc.folder.ifEmpty { "Library" }, color = t.muted, fontFamily = ZenKaku, fontSize = 13.sp)
-                        Text(
-                            doc.title, color = t.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold,
-                            fontSize = 22.sp, lineHeight = 29.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp, bottom = 22.dp),
-                        )
-                    }
-                }
-                itemsIndexed(list) { i, para ->
-                    val h = byPara[i]
-                    val bg = when {
-                        sel == i -> t.select
-                        h != null -> t.highlights[h.color.coerceIn(0, t.highlights.lastIndex)]
-                        else -> Color.Transparent
-                    }
-                    Text(
-                        para.text,
-                        style = if (para.heading) body.copy(
-                            fontWeight = FontWeight.SemiBold, fontSize = (size * 1.2f).sp, lineHeight = (size * 1.6f).sp,
-                            textAlign = TextAlign.Start, textIndent = TextIndent.None,
-                        ) else body,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp)
-                            .padding(top = if (para.heading) 18.dp else 0.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(bg)
-                            .pointerInput(i) {
-                                detectTapGestures(
-                                    onTap = { if (sel != null) sel = null else chrome = !chrome },
-                                    onLongPress = { sel = i },
-                                )
-                            }
-                            .padding(horizontal = 4.dp, vertical = 3.dp),
-                    )
-                }
-                item {
-                    Text(
-                        "End of file",
-                        color = t.muted, fontSize = 12.sp, textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(top = 36.dp),
-                    )
-                }
-            }
-        },
-        overlay = {
-            val s = sel
-            if (s != null) {
-                val existing = byPara[s]
-                Row(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .windowInsetsPadding(WindowInsets.navigationBars)
-                        .padding(start = 16.dp, end = 16.dp, bottom = 26.dp)
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(t.pillBg)
-                        .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Highlight", color = t.pillFg, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(end = 2.dp))
-                    t.highlights.forEachIndexed { ci, hex ->
-                        Box(
-                            Modifier.size(38.dp, 44.dp).clickable {
-                                sel = null
-                                nav.run {
-                                    if (existing != null) Library.updateHighlight(existing.id, color = ci)
-                                    else Library.addHighlight(rel, s, list[s].text, ci)
-                                    nav.toast("Saved to Highlights")
-                                }
-                            }.semantics { contentDescription = "Highlight " + HighlightNames[ci].lowercase() },
-                            contentAlignment = Alignment.Center,
-                        ) { Box(Modifier.size(22.dp).background(hex, CircleShape)) }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    if (existing != null) {
-                        Text(
-                            "Remove", color = t.pillFg, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                            modifier = Modifier.clickable { sel = null; nav.run { Library.deleteHighlight(existing.id) } }.padding(horizontal = 8.dp, vertical = 12.dp),
-                        )
-                    } else {
-                        Text(
-                            "Copy", color = t.pillFg, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                            modifier = Modifier.clickable { clipboard.setText(AnnotatedString(list[s].text)); sel = null; nav.toast("Copied") }
-                                .padding(horizontal = 8.dp, vertical = 12.dp),
-                        )
-                    }
-                    Box(
-                        Modifier.size(44.dp).clip(CircleShape).clickable { sel = null }.semantics { contentDescription = "Cancel selection" },
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Ic.Close, t.pillFg, size = 16.dp, stroke = 2f) }
-                }
-            }
-        },
     )
 }
 
@@ -860,9 +685,9 @@ private fun ImageReader(doc: Doc, t: ReaderTheme, settings: AppSettings, nav: Na
     }
     ReaderFrame(
         doc, t, settings, nav, highlights,
-        page = 0, pageLabel = doc.ext.uppercase(), quietLabel = "",
+        position = 0, bookmarked = false, pageLabel = doc.ext.uppercase(), quietLabel = "",
         chrome = chrome, onToggleChrome = { chrome = !chrome },
-        textControls = false, onGoTo = null, pageCount = 0, canQuote = false,
+        textControls = false, layoutControls = false, goTo = null, onJump = null, canQuote = false,
         content = {
             result?.getOrNull()?.let { bmp ->
                 Image(
@@ -887,7 +712,7 @@ private fun ImageReader(doc: Doc, t: ReaderTheme, settings: AppSettings, nav: Na
 // ---------- anything else ----------
 
 @Composable
-private fun OtherFile(doc: Doc, t: ReaderTheme, nav: Nav, message: String = "Shiori can't show this kind of file yet. Another app on your phone can open it.") {
+internal fun OtherFile(doc: Doc, t: ReaderTheme, nav: Nav, message: String = "Shiori can't show this kind of file yet. Another app on your phone can open it.") {
     val context = LocalContext.current
     LaunchedEffect(doc.relPath) { Library.recordOpen(doc.relPath, 0) }
     Box(Modifier.fillMaxSize().background(t.bg)) {

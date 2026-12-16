@@ -80,6 +80,7 @@ import app.shiori.ui.theme.Literata
 import app.shiori.ui.theme.LocalColors
 import app.shiori.ui.theme.ShioriTheme
 import app.shiori.ui.theme.isDarkFor
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -87,9 +88,13 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var settings: AppSettings
 
+    /** A file another app asked Shiori to open, waiting until the library is ready. */
+    private val incoming = mutableStateOf<Uri?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settings = AppSettings(applicationContext)
+        if (savedInstanceState == null) incoming.value = viewedFile(intent)
         setContent {
             val dark = isDarkFor(settings.themeMode)
             DisposableEffect(dark) {
@@ -101,10 +106,18 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
             ShioriTheme(dark) {
-                StorageGate { ShioriApp(settings) }
+                StorageGate { ShioriApp(settings, incoming.value) { incoming.value = null } }
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        viewedFile(intent)?.let { incoming.value = it }
+    }
+
+    private fun viewedFile(intent: Intent?): Uri? = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data
 }
 
 // ---------- storage permission ----------
@@ -171,7 +184,7 @@ private fun StorageGate(content: @Composable () -> Unit) {
 // ---------- the app ----------
 
 @Composable
-private fun ShioriApp(settings: AppSettings) {
+private fun ShioriApp(settings: AppSettings, incoming: Uri?, onIncomingHandled: () -> Unit) {
     val context = LocalContext.current
     val c = LocalColors.current
     val scope = rememberCoroutineScope()
@@ -191,6 +204,23 @@ private fun ShioriApp(settings: AppSettings) {
     fun showToast(msg: String) { toast = msg; toastId++ }
     LaunchedEffect(toastId) { if (toast != null) { delay(2600); toast = null } }
     LaunchedEffect(Unit) { Library.load() }
+    LaunchedEffect(incoming, state.ready) {
+        // Opened from a file manager: copy the file into the library (or find it there) and open it.
+        val uri = incoming ?: return@LaunchedEffect
+        if (!state.ready) return@LaunchedEffect
+        // Clearing the request restarts this effect, so the copy runs in the screen's own scope.
+        onIncomingHandled()
+        scope.launch {
+            try {
+                val rel = Library.resolveIncoming(context.contentResolver, uri)
+                stack = listOf(Screen.Home, Screen.Reader(rel))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                showToast("Shiori couldn't open that file")
+            }
+        }
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         // Files may change from a USB cable or another app while Shiori is in the background.
