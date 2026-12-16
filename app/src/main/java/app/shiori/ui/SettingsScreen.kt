@@ -101,7 +101,7 @@ fun SettingsScreen(state: LibraryState, settings: AppSettings, nav: Nav) {
                 Group("About") {
                     Text("Shiori ${BuildConfig.VERSION_NAME}", color = c.ink, fontSize = 16.sp)
                     Text(
-                        "Shiori (栏) means bookmark: the ribbon left between the pages. Fonts: Literata and Zen Kaku Gothic New, under the SIL Open Font License.",
+                        "Shiori (栞) means bookmark: the ribbon left between the pages. Fonts: Literata and Zen Kaku Gothic New, under the SIL Open Font License.",
                         color = c.muted, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp),
                     )
                 }
