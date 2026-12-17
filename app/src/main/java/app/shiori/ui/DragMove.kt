@@ -77,6 +77,18 @@ class DocDrag {
 
 val LocalDocDrag = staticCompositionLocalOf<DocDrag?> { null }
 
+/** Files picked to move or delete together. While any are picked, a tap picks or unpicks a file instead of opening it. */
+@Stable
+class DocSelection {
+    val paths = androidx.compose.runtime.mutableStateListOf<String>()
+    val active: Boolean get() = paths.isNotEmpty()
+    operator fun contains(rel: String) = rel in paths
+    fun toggle(rel: String) { if (rel in paths) paths.remove(rel) else paths.add(rel) }
+    fun clear() = paths.clear()
+}
+
+val LocalDocSelection = staticCompositionLocalOf<DocSelection?> { null }
+
 /**
  * Lets files inside [content] be dragged onto folders. Draws the carried cover above everything and
  * scrolls [list] when the finger nears its top or bottom edge, so far-off folders can be reached.
@@ -163,6 +175,10 @@ fun Modifier.dropTarget(rel: String): Modifier = composed {
 /** Tap to open a file; press and hold for its actions, or hold and drag it onto a folder. */
 @OptIn(ExperimentalFoundationApi::class)
 fun Modifier.docClick(d: Doc, nav: Nav): Modifier = composed {
+    val selection = LocalDocSelection.current
+    if (selection != null && selection.active) {
+        return@composed combinedClickable(onClick = { selection.toggle(d.relPath) }, onLongClick = { selection.toggle(d.relPath) })
+    }
     val drag = LocalDocDrag.current
     if (drag == null) {
         return@composed combinedClickable(onClick = { nav.open(Screen.Reader(d.relPath)) }, onLongClick = { nav.docActions(d) })

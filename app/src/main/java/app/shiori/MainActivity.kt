@@ -29,6 +29,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -198,6 +201,9 @@ private fun ShioriApp(settings: AppSettings, incoming: Uri?, onIncomingHandled: 
     var actionsFor by remember { mutableStateOf<Doc?>(null) }
     var renaming by remember { mutableStateOf<Doc?>(null) }
     var coloring by remember { mutableStateOf<Doc?>(null) }
+    val selection = remember { app.shiori.ui.DocSelection() }
+    var movingMany by remember { mutableStateOf(false) }
+    var deletingMany by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf<Doc?>(null) }
     var deleting by remember { mutableStateOf<Doc?>(null) }
     var pendingFolder by remember { mutableStateOf("") }
@@ -258,8 +264,14 @@ private fun ShioriApp(settings: AppSettings, incoming: Uri?, onIncomingHandled: 
     }
     val sheetOpen = addTarget != null || actionsFor != null
     BackHandler(enabled = stack.size > 1 && !sheetOpen) { nav.back() }
+    BackHandler(enabled = selection.active && !sheetOpen) { selection.clear() }
     BackHandler(enabled = sheetOpen) { addTarget = null; actionsFor = null }
+    // Picking is for the screen you started on; going elsewhere lets it go.
+    LaunchedEffect(stack.last()) { selection.clear() }
+    // Files that disappear (moved, deleted, renamed elsewhere) drop out of the selection.
+    LaunchedEffect(state.docs) { selection.paths.retainAll { rel -> state.doc(rel) != null } }
 
+    androidx.compose.runtime.CompositionLocalProvider(app.shiori.ui.LocalDocSelection provides selection) {
     Box(Modifier.fillMaxSize().background(c.bg)) {
         if (!state.ready) {
             Box(Modifier.fillMaxSize())
@@ -312,6 +324,9 @@ private fun ShioriApp(settings: AppSettings, incoming: Uri?, onIncomingHandled: 
                 val live = state.doc(d.relPath) ?: d
                 Text(live.title, color = c.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold, fontSize = 19.sp, lineHeight = 24.sp)
                 Text(live.folder.ifEmpty { "Library" }, color = c.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))
+                SheetRow(Ic.Select, "Select", "Pick more files to move or delete together") {
+                    actionsFor = null; selection.toggle(live.relPath)
+                }
                 SheetRow(Ic.Pin, if (live.meta.pinned) "Unpin" else "Pin to the top") {
                     actionsFor = null; nav.run { Library.setPinned(live.relPath, !live.meta.pinned) }
                 }
@@ -326,7 +341,18 @@ private fun ShioriApp(settings: AppSettings, incoming: Uri?, onIncomingHandled: 
             }
         }
 
+        if (selection.active) {
+            SelectionBar(
+                count = selection.paths.size,
+                onClose = { selection.clear() },
+                onMove = { movingMany = true },
+                onDelete = { deletingMany = true },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+
         Toast(toast)
+    }
     }
 
     newFolderIn?.let { parent ->
@@ -360,6 +386,43 @@ private fun ShioriApp(settings: AppSettings, incoming: Uri?, onIncomingHandled: 
             validate = { Library.nameProblem(it) },
             onConfirm = { n -> renaming = null; nav.run { Library.renameDoc(d.relPath, n) } },
         )
+    }
+    if (movingMany) {
+        val picked = selection.paths.toList()
+        val n = picked.size
+        FolderPickerDialog(
+            title = "Move ${plural(n, "file")}",
+            folders = state.allFolders,
+            current = state.doc(picked.firstOrNull() ?: "")?.folder ?: "",
+            onDismiss = { movingMany = false },
+        ) { dest ->
+            movingMany = false
+            nav.run {
+                var moved = 0
+                for (rel in picked) {
+                    val d = state.doc(rel) ?: continue
+                    if (d.folder != dest) { Library.moveDoc(rel, dest); moved++ }
+                }
+                selection.clear()
+                showToast(if (moved == 0) "Already there" else "Moved ${plural(moved, "file")} to " + dest.ifEmpty { "Library" }.substringAfterLast('/'))
+            }
+        }
+    }
+    if (deletingMany) {
+        val picked = selection.paths.toList()
+        ConfirmDialog(
+            title = "Delete ${plural(picked.size, "file")}?",
+            body = "They go to Recently deleted in Settings, where you can restore them for 30 days.",
+            confirm = "Delete",
+            onDismiss = { deletingMany = false },
+        ) {
+            deletingMany = false
+            nav.run {
+                for (rel in picked) if (state.doc(rel) != null) Library.trash(rel)
+                selection.clear()
+                showToast("Moved ${plural(picked.size, "file")} to Recently deleted")
+            }
+        }
     }
     coloring?.let { d ->
         var pick by remember(d.relPath) { mutableIntStateOf(d.meta.color) }
@@ -399,5 +462,37 @@ private fun ShioriApp(settings: AppSettings, incoming: Uri?, onIncomingHandled: 
                 showToast("Moved to Recently deleted")
             }
         }
+    }
+}
+
+/** Shown while files are picked: how many, and what to do with them. Sits over the tab bar. */
+@Composable
+private fun SelectionBar(count: Int, onClose: () -> Unit, onMove: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
+    val c = LocalColors.current
+    androidx.compose.foundation.layout.Row(
+        modifier
+            .navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, bottom = 22.dp)
+            .fillMaxWidth()
+            .height(60.dp)
+            .background(c.pill, RoundedCornerShape(30.dp))
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(44.dp).clickable(onClickLabel = "Stop selecting", onClick = onClose),
+            contentAlignment = Alignment.Center,
+        ) { app.shiori.ui.Icon(Ic.Close, c.onPill, size = 20.dp) }
+        Text("$count selected", color = c.onPill, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f).padding(start = 4.dp))
+        Text(
+            "Move", color = c.onPill, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+            modifier = Modifier.clip(RoundedCornerShape(22.dp)).clickable(onClick = onMove).padding(horizontal = 14.dp, vertical = 12.dp),
+        )
+        Text(
+            // Shiori red on the light bar of dark mode; a lighter red so it reads on the black bar of light mode.
+            "Delete", color = if (c.isDark) app.shiori.ui.theme.Ribbon else androidx.compose.ui.graphics.Color(0xFFFF8A8A),
+            fontSize = 15.sp, fontWeight = FontWeight.Medium,
+            modifier = Modifier.clip(RoundedCornerShape(22.dp)).clickable(onClick = onDelete).padding(horizontal = 14.dp, vertical = 12.dp),
+        )
     }
 }

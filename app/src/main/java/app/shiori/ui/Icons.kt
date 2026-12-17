@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** Thin line icons drawn on a 24-unit grid, to match the mockup. */
-enum class Ic { Search, Sliders, Gear, Palette, Grid, Shelves, Plus, Back, Bookmark, Dots, Check, Close, Share, Folder, NewFolder, Laptop, File, Trash, Chevron, Pin, Wifi }
+enum class Ic { Search, Sliders, Gear, Palette, Select, Grid, Shelves, Plus, Back, Bookmark, Dots, Check, Close, Share, Folder, NewFolder, Laptop, File, Trash, Chevron, Pin, Wifi }
 
 @Composable
 fun Icon(ic: Ic, tint: Color, modifier: Modifier = Modifier, size: Dp = 22.dp, stroke: Float = 1.6f, filled: Boolean = false) {
@@ -57,6 +57,10 @@ fun Icon(ic: Ic, tint: Color, modifier: Modifier = Modifier, size: Dp = 22.dp, s
                 drawCircle(tint, 8.5f * u, pt(12f, 12f), style = st)
                 drawCircle(tint, 1.4f * u, pt(8.5f, 9.5f)); drawCircle(tint, 1.4f * u, pt(12f, 7.8f))
                 drawCircle(tint, 1.4f * u, pt(15.5f, 9.5f)); drawCircle(tint, 1.4f * u, pt(15.2f, 13.8f))
+            }
+            Ic.Select -> {
+                drawCircle(tint, 8.5f * u, pt(12f, 12f), style = st)
+                path { m(8f, 12.2f); l(10.8f, 15f); l(16f, 9.5f) }
             }
             Ic.Grid -> listOf(4f to 4f, 13.5f to 4f, 4f to 13.5f, 13.5f to 13.5f).forEach { (x, y) ->
                 path { m(x, y); l(x + 6.5f, y); l(x + 6.5f, y + 6.5f); l(x, y + 6.5f); close() }

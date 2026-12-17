@@ -136,6 +136,23 @@ fun Cover(
                     .padding(horizontal = 5.dp, vertical = 2.dp),
             )
         }
+        val selection = LocalDocSelection.current
+        if (selection != null && selection.active) {
+            // In selection mode every cover shows a circle: empty, or red with a check once picked.
+            val picked = doc.relPath in selection
+            val dot = (width.value / 4.5f).coerceIn(16f, 22f).dp
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    // Hangs off the cover's top-left corner, clear of the title.
+                    .offset(x = (-9).dp - dot / 3, y = (-11).dp - dot / 3)
+                    .size(dot)
+                    .background(if (picked) app.shiori.ui.theme.Ribbon else Color.White.copy(alpha = 0.85f), CircleShape)
+                    .border(1.5.dp, if (picked) app.shiori.ui.theme.Ribbon else c.muted, CircleShape)
+                    .semantics { contentDescription = if (picked) "Selected" else "Not selected" },
+                contentAlignment = Alignment.Center,
+            ) { if (picked) Icon(Ic.Check, Color.White, size = dot * 0.65f, stroke = 3f) }
+        }
         if (doc.meta.pinned) {
             // Shiori's red ribbon, the bookmark the app is named after, marks pinned files.
             RibbonMark(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-11).dp), width = (width.value / 7f).coerceIn(8f, 13f).dp)
