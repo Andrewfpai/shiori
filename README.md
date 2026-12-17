@@ -57,10 +57,10 @@ You can add or remove files with a USB cable or any file app; Shiori picks up th
 Kotlin and Jetpack Compose, minimum Android 8.0 (API 26). PDFs are drawn with [PdfiumAndroid](https://github.com/johngray1965/PdfiumAndroidKt) (pdfium, Apache 2.0) and EPUB chapters are read with [jsoup](https://jsoup.org) (MIT). With Android Studio, open the folder and run. From a terminal with the Android SDK installed:
 
 ```
-./gradlew assembleDebug
+./gradlew assembleRelease
 ```
 
-The APK appears in `app/build/outputs/apk/debug/`.
+The APK appears in `app/build/outputs/apk/release/`. This is the small phone build (about 11 MB): code is shrunk, and the PDF engine is included only for phone (ARM) processors. To try it on an Android emulator on a PC, add `-PwithEmulator`, or use `./gradlew assembleDebug`, which includes everything.
 
 `app/shiori-debug.jks` is a shared key for test builds, so each new build installs over the last one. It is not a secret, and it must not be used for a Play Store release.
 

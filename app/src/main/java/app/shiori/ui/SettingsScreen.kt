@@ -50,12 +50,12 @@ fun SettingsScreen(state: LibraryState, settings: AppSettings, nav: Nav) {
             }
             item {
                 Group("Appearance") {
-                    Text("Light or dark", color = c.ink, fontSize = 16.sp)
-                    Text("Auto follows your phone's setting.", color = c.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
+                    Text("Light or dark", color = c.ink, fontSize = 16.sp, lineHeight = 22.sp)
+                    Text("Auto follows your phone's setting.", color = c.muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
                     val modes = listOf("auto", "light", "dark")
                     Segmented(listOf("Auto", "Light", "Dark"), modes.indexOf(settings.themeMode).coerceAtLeast(0), { settings.updateTheme(modes[it]) })
-                    Text("Reader page color", color = c.ink, fontSize = 16.sp, modifier = Modifier.padding(top = 24.dp))
-                    Text("You can also change it while reading, under Aa.", color = c.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
+                    Text("Reader page color", color = c.ink, fontSize = 16.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 24.dp))
+                    Text("You can also change it while reading, under Aa.", color = c.muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
                     Segmented(ReaderThemes.map { it.label }, ReaderThemes.indexOfFirst { it.id == settings.readerTheme }.coerceAtLeast(0), {
                         settings.updateReaderTheme(ReaderThemes[it].id)
                     })
@@ -63,30 +63,14 @@ fun SettingsScreen(state: LibraryState, settings: AppSettings, nav: Nav) {
             }
             item {
                 Group("Library") {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { nav.open(Screen.Trash) },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Recently deleted", color = c.ink, fontSize = 16.sp)
-                            Text(
-                                if (state.trash.isEmpty()) "Empty" else plural(state.trash.size, "item") + ", kept for 30 days",
-                                color = c.muted, fontSize = 13.sp,
-                            )
-                        }
-                        Icon(Ic.Chevron, c.muted, size = 16.dp)
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { nav.open(Screen.Wifi) },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Back up to a laptop", color = c.ink, fontSize = 16.sp)
-                            Text("Open Add from laptop, then Download everything on the laptop page", color = c.muted, fontSize = 13.sp)
-                        }
-                        Icon(Ic.Chevron, c.muted, size = 16.dp)
-                    }
-                    Text("Where your files live", color = c.ink, fontSize = 16.sp, modifier = Modifier.padding(top = 14.dp))
+                    LinkRow(
+                        "Recently deleted",
+                        if (state.trash.isEmpty()) "Empty" else plural(state.trash.size, "item") + ", kept for 30 days",
+                    ) { nav.open(Screen.Trash) }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(c.hairline))
+                    LinkRow("Back up to a laptop", "Open Add from laptop, then tap Download everything on the laptop page") { nav.open(Screen.Wifi) }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(c.hairline))
+                    Text("Where your files live", color = c.ink, fontSize = 16.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 18.dp))
                     Text(
                         "Documents/Shiori on this phone. Folders here are real folders, so you can also reach them with a USB cable or any file app. Shiori keeps its notes (progress, highlights) in a hidden .library folder inside.",
                         color = c.muted, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 2.dp),
@@ -99,7 +83,7 @@ fun SettingsScreen(state: LibraryState, settings: AppSettings, nav: Nav) {
             }
             item {
                 Group("About") {
-                    Text("Shiori ${BuildConfig.VERSION_NAME}", color = c.ink, fontSize = 16.sp)
+                    Text("Shiori ${BuildConfig.VERSION_NAME}", color = c.ink, fontSize = 16.sp, lineHeight = 22.sp)
                     Text(
                         "Shiori (栞) means bookmark: the ribbon left between the pages. Fonts: Literata and Zen Kaku Gothic New, under the SIL Open Font License.",
                         color = c.muted, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp),
@@ -107,6 +91,23 @@ fun SettingsScreen(state: LibraryState, settings: AppSettings, nav: Nav) {
                 }
             }
         }
+    }
+}
+
+/** A row that opens another screen: a title, a line of detail under it, and a chevron. */
+@Composable
+private fun LinkRow(title: String, detail: String, onClick: () -> Unit) {
+    val c = LocalColors.current
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, color = c.ink, fontSize = 16.sp, lineHeight = 22.sp)
+            Text(detail, color = c.muted, fontSize = 13.sp, lineHeight = 18.sp)
+        }
+        Icon(Ic.Chevron, c.muted, size = 16.dp)
     }
 }
 

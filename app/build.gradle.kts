@@ -12,11 +12,8 @@ android {
         applicationId = "app.shiori"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
-
-        // The PDF engine (pdfium) ships native code. Phones are ARM; x86_64 is for the emulator.
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     signingConfigs {
@@ -31,10 +28,18 @@ android {
     }
 
     buildTypes {
+        // The PDF engine (pdfium) ships native code for each kind of processor. Phones are ARM;
+        // x86_64 is only for the emulator on a PC, so the phone build leaves it out unless
+        // asked with -PwithEmulator.
         debug {
             signingConfig = signingConfigs.getByName("shared")
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         }
         release {
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+                if (project.hasProperty("withEmulator")) abiFilters += "x86_64"
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             signingConfig = signingConfigs.getByName("shared")
