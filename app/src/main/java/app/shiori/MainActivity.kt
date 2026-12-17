@@ -197,6 +197,7 @@ private fun ShioriApp(settings: AppSettings, incoming: Uri?, onIncomingHandled: 
     var newFolderIn by remember { mutableStateOf<String?>(null) }
     var actionsFor by remember { mutableStateOf<Doc?>(null) }
     var renaming by remember { mutableStateOf<Doc?>(null) }
+    var coloring by remember { mutableStateOf<Doc?>(null) }
     var moving by remember { mutableStateOf<Doc?>(null) }
     var deleting by remember { mutableStateOf<Doc?>(null) }
     var pendingFolder by remember { mutableStateOf("") }
@@ -318,6 +319,7 @@ private fun ShioriApp(settings: AppSettings, incoming: Uri?, onIncomingHandled: 
                     actionsFor = null; nav.run { Library.setFinished(live.relPath, !live.isFinished) }
                 }
                 SheetRow(Ic.File, "Rename") { actionsFor = null; renaming = live }
+                SheetRow(Ic.Palette, "Color", "The color of its cover") { actionsFor = null; coloring = live }
                 SheetRow(Ic.Folder, "Move to folder") { actionsFor = null; moving = live }
                 SheetRow(Ic.Share, "Open in another app") { actionsFor = null; openExternally(context, live, nav.toast) }
                 SheetRow(Ic.Trash, "Delete", "Moves it to Recently deleted") { actionsFor = null; deleting = live }
@@ -357,6 +359,21 @@ private fun ShioriApp(settings: AppSettings, incoming: Uri?, onIncomingHandled: 
             onDismiss = { renaming = null },
             validate = { Library.nameProblem(it) },
             onConfirm = { n -> renaming = null; nav.run { Library.renameDoc(d.relPath, n) } },
+        )
+    }
+    coloring?.let { d ->
+        var pick by remember(d.relPath) { mutableIntStateOf(d.meta.color) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { coloring = null },
+            containerColor = c.sheet,
+            title = { Text("Cover color", fontFamily = Literata, fontWeight = FontWeight.SemiBold, fontSize = 21.sp, color = c.ink) },
+            text = { Column { ColorChoice(pick, noneLabel = "White", noneFill = c.pageCover) { pick = it } } },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { coloring = null; nav.run { Library.setDocColor(d.relPath, pick) } }) {
+                    Text("Save", color = c.ink, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { coloring = null }) { Text("Cancel", color = c.muted) } },
         )
     }
     moving?.let { d ->

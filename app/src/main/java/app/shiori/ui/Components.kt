@@ -82,9 +82,10 @@ import java.util.Locale
 val CoverShape: Shape = RoundedCornerShape(topStart = 2.dp, bottomStart = 2.dp, topEnd = 4.dp, bottomEnd = 4.dp)
 
 /** A stable cover look for each file: about a third are plain "paper", the rest take a tone. */
+/** A new file has a plain white cover; you can give it a color from its press-and-hold menu. */
 fun coverColors(doc: Doc, c: ShioriColors): Pair<Color, Color> {
-    val h = abs(doc.relPath.hashCode())
-    return if (h % 8 < 3) c.pageCover to c.ink else Tones[(h / 8) % Tones.size] to CoverInk
+    val i = doc.meta.color
+    return if (i in 1..Tones.size) Tones[i - 1] to CoverInk else c.pageCover to c.ink
 }
 
 fun coverHeight(doc: Doc, base: Int = 108): Dp = (base + abs(doc.relPath.hashCode() / 7) % 13).dp
@@ -119,13 +120,20 @@ fun Cover(
                 maxLines = 6,
                 overflow = TextOverflow.Ellipsis,
             )
+            // The file type as a small chip, gray on a white cover and frosted on a colored one.
+            val white = bg == c.pageCover
             Text(
                 doc.ext.uppercase(),
-                color = fg.copy(alpha = 0.55f),
+                color = if (white) c.muted else fg.copy(alpha = 0.9f),
                 fontFamily = ZenKaku,
                 fontSize = 8.sp,
+                lineHeight = 10.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.BottomStart),
+                letterSpacing = 0.4.sp,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .background(if (white) c.track else Color.White.copy(alpha = 0.18f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
             )
         }
         if (doc.meta.pinned) {
@@ -372,12 +380,12 @@ fun TextInputDialog(
 }
 
 @Composable
-fun ColorChoice(selected: Int, onSelect: (Int) -> Unit) {
+fun ColorChoice(selected: Int, noneLabel: String = "No color", noneFill: Color? = null, onSelect: (Int) -> Unit) {
     val c = LocalColors.current
     Text("Color", color = c.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
     Row {
         (0..Tones.size).forEach { i ->
-            val label = if (i == 0) "No color" else ToneNames[i - 1]
+            val label = if (i == 0) noneLabel else ToneNames[i - 1]
             Box(
                 Modifier.size(44.dp).clip(CircleShape).clickable { onSelect(i) }.semantics { contentDescription = label },
                 contentAlignment = Alignment.Center,
@@ -385,7 +393,7 @@ fun ColorChoice(selected: Int, onSelect: (Int) -> Unit) {
                 val ring = if (i == selected) Modifier.border(2.dp, c.ink, CircleShape).padding(4.dp) else Modifier.padding(4.dp)
                 Box(ring.size(30.dp)) {
                     if (i == 0) {
-                        Box(Modifier.fillMaxSize().border(1.5.dp, c.muted, CircleShape))
+                        Box(Modifier.fillMaxSize().background(noneFill ?: Color.Transparent, CircleShape).border(1.5.dp, c.muted, CircleShape))
                     } else {
                         Box(Modifier.fillMaxSize().background(Tones[i - 1], CircleShape))
                     }

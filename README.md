@@ -19,6 +19,7 @@ A new build is made every time code is pushed to `main`. Installing a newer buil
 
 - **Library**: Recent (files you opened and haven't finished), Pinned, then your folders. Switch folders between **Shelves** (one row of books each, with "See more") and **Grid** (folder cards).
 - **Pinning**: pin a file (press and hold it) or a folder (press and hold its name, or use its ⋯ menu). Pinned things wear Shiori's red ribbon and come first.
+- **Cover colors**: new files get a plain white cover with a small file-type chip. To color one, press and hold it and choose Color. The color stays when you move or rename it.
 - **Drag and drop**: press and hold a file, then drag it onto a folder to move it there.
 - **Folders**: real folders you can create, nest, rename, color and delete.
 - **Reader**: full screen and warm, with Warm, Paper and Night page colors and small controls that hide when you tap. Each file has its own layout, chosen in **Aa**:

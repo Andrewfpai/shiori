@@ -365,6 +365,10 @@ object Library {
         updateDoc(rel) { it.copy(layout = layout) }; save(); publish()
     }
 
+    suspend fun setDocColor(rel: String, color: Int) = locked {
+        updateDoc(rel) { it.copy(color = color) }; save(); publish()
+    }
+
     suspend fun setFinished(rel: String, finished: Boolean) = locked {
         updateDoc(rel) { it.copy(finishedAt = if (finished) System.currentTimeMillis() else 0) }; save(); publish()
     }

@@ -22,6 +22,8 @@ data class DocMeta(
     val bookmarks: Set<Int> = emptySet(),
     /** How this file is read: "book" turns pages sideways, "scroll" reads top to bottom. */
     val layout: String = "book",
+    /** The cover color you picked: 0 is the plain white page, 1 and up are the folder tones. */
+    val color: Int = 0,
 )
 
 data class Doc(
