@@ -544,7 +544,9 @@ private fun FlowBody(book: FlowBook, doc: Doc, startPage: Int?, t: ReaderTheme, 
     val rel = doc.relPath
     val count = book.blocks.size
     // Kept here as well as in the library so the page switches the moment you tap, before the save lands.
-    var layout by remember(rel) { mutableStateOf(doc.meta.layout) }
+    var chosen by remember(rel) { mutableStateOf(doc.meta.layout) }
+    // A file you haven't set follows the default layout from Settings.
+    val layout = chosen.ifEmpty { settings.defaultLayout }
     val scroll = layout == "scroll"
     val style = remember(settings.textSize) { FlowStyle(settings.textSize) }
     val clipboard = LocalClipboardManager.current
@@ -584,7 +586,7 @@ private fun FlowBody(book: FlowBook, doc: Doc, startPage: Int?, t: ReaderTheme, 
         onToggleChrome = { if (busy) touch.clear() else toggle() },
         textControls = true,
         layout = layout,
-        onLayout = { mode -> layout = mode; nav.run { Library.setLayout(rel, mode) } },
+        onLayout = { mode -> chosen = mode; nav.run { Library.setLayout(rel, mode) } },
         goTo = if (inBook) GoTo(ps!!.size, pageNo) { jump = FlowJump(it, byPage = true) } else null,
         onJump = { jump = FlowJump(it, byPage = false) },
         canQuote = false,

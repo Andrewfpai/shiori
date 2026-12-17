@@ -49,7 +49,7 @@ object MetaStore {
                     finishedAt = d.optLong("finishedAt"),
                     pinned = d.optBoolean("pinned"),
                     bookmarks = buildSet { if (marks != null) for (i in 0 until marks.length()) add(marks.getInt(i)) },
-                    layout = if (d.optString("layout") == "scroll") "scroll" else "book",
+                    layout = d.optString("layout").takeIf { it == "book" || it == "scroll" } ?: "",
                     color = d.optInt("color"),
                 )
             }
@@ -114,7 +114,7 @@ object MetaStore {
                 if (d.finishedAt != 0L) put("finishedAt", d.finishedAt)
                 if (d.pinned) put("pinned", true)
                 if (d.bookmarks.isNotEmpty()) put("bookmarks", JSONArray(d.bookmarks.sorted()))
-                if (d.layout != "book") put("layout", d.layout)
+                if (d.layout.isNotEmpty()) put("layout", d.layout)
                 if (d.color != 0) put("color", d.color)
             })
         }

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Life board mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&family=Shantell+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-view="laptop">
+
+<!-- Mockup controls. Not part of the app. -->
+<div class="bar" role="toolbar" aria-label="Mockup controls">
+  <div class="ctl"><span id="l-look">Look</span>
+    <div class="seg" role="group" aria-labelledby="l-look">
+      <button data-look="shelf">Shelf</button><button data-look="notice">Noticeboard</button><button data-look="station">Station</button>
+    </div>
+  </div>
+  <div class="ctl" id="viewctl"><span id="l-view">Screen</span>
+    <div class="seg" role="group" aria-labelledby="l-view">
+      <button data-view="laptop">Laptop</button><button data-view="phone">Phone</button>
+    </div>
+  </div>
+  <div class="ctl"><span id="l-net">Internet</span>
+    <div class="seg" role="group" aria-labelledby="l-net">
+      <button data-net="on">On</button><button data-net="off">Off</button>
+    </div>
+  </div>
+  <button class="plain" id="showReminder">Show a reminder</button>
+  <span class="hint">Mockup with sample content. Nothing you type is kept.</span>
+</div>
+
+<div class="stage">
+  <div class="device" id="device">
+    <main class="screen" id="screen"></main>
+    <div id="over"></div>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <div id="notif" aria-live="polite"></div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

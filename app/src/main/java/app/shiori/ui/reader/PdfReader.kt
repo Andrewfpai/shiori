@@ -161,7 +161,9 @@ private fun PdfBody(pdf: PdfDoc, doc: Doc, startPage: Int?, t: ReaderTheme, sett
     val rel = doc.relPath
     val count = pdf.pageCount
     // Kept here as well as in the library so the page switches the moment you tap, before the save lands.
-    var layout by remember(rel) { mutableStateOf(doc.meta.layout) }
+    var chosen by remember(rel) { mutableStateOf(doc.meta.layout) }
+    // A file you haven't set follows the default layout from Settings.
+    val layout = chosen.ifEmpty { settings.defaultLayout }
     val scroll = layout == "scroll"
     val clipboard = LocalClipboardManager.current
     var current by remember { mutableIntStateOf((startPage ?: doc.meta.page).coerceIn(0, count - 1)) }
@@ -193,7 +195,7 @@ private fun PdfBody(pdf: PdfDoc, doc: Doc, startPage: Int?, t: ReaderTheme, sett
         onToggleChrome = { if (busy) touch.clear() else chrome = !chrome },
         textControls = false,
         layout = layout,
-        onLayout = { mode -> layout = mode; nav.run { Library.setLayout(rel, mode) } },
+        onLayout = { mode -> chosen = mode; nav.run { Library.setLayout(rel, mode) } },
         goTo = GoTo(count, current) { jump = Jump(it) },
         onJump = { jump = Jump(it) },
         canQuote = true,

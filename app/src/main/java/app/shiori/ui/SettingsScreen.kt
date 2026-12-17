@@ -55,9 +55,17 @@ fun SettingsScreen(state: LibraryState, settings: AppSettings, nav: Nav) {
                     val modes = listOf("auto", "light", "dark")
                     Segmented(listOf("Auto", "Light", "Dark"), modes.indexOf(settings.themeMode).coerceAtLeast(0), { settings.updateTheme(modes[it]) })
                     Text("Reader page color", color = c.ink, fontSize = 16.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 24.dp))
-                    Text("You can also change it while reading, under Aa.", color = c.muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
+                    Text("The same for every file. You can also change it while reading, under Aa.", color = c.muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
                     Segmented(ReaderThemes.map { it.label }, ReaderThemes.indexOfFirst { it.id == settings.readerTheme }.coerceAtLeast(0), {
                         settings.updateReaderTheme(ReaderThemes[it].id)
+                    })
+                    Text("Reading layout", color = c.ink, fontSize = 16.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 24.dp))
+                    Text(
+                        "How books and PDFs open. A file you set differently under Aa keeps its own layout.",
+                        color = c.muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
+                    )
+                    Segmented(listOf("Book (swipe)", "Scroll"), if (settings.defaultLayout == "scroll") 1 else 0, {
+                        settings.updateDefaultLayout(if (it == 1) "scroll" else "book")
                     })
                 }
             }

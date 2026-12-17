@@ -21,6 +21,14 @@ class AppSettings(context: Context) {
     var textSize by mutableIntStateOf(prefs.getInt("textSize", 17))
         private set
 
+    /** How files open when you haven't picked a layout for them in Aa: "book" or "scroll". */
+    var defaultLayout by mutableStateOf(prefs.getString("defaultLayout", "book") ?: "book")
+        private set
+
+    fun updateDefaultLayout(mode: String) {
+        defaultLayout = mode; prefs.edit().putString("defaultLayout", mode).apply()
+    }
+
     /** How folders show on the home screen: "shelves" (a row of books each) or "grid" (cards). */
     var folderView by mutableStateOf(prefs.getString("folderView", "shelves") ?: "shelves")
         private set
