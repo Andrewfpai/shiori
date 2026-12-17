@@ -44,45 +44,58 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.shiori.data.Doc
+import app.shiori.ui.theme.Ribbon
+import androidx.compose.foundation.layout.offset
+import app.shiori.ui.theme.Tones
+import app.shiori.data.Library
+import app.shiori.data.Folder
+import app.shiori.AppSettings
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.lazy.rememberLazyListState
 import app.shiori.data.DocKind
 import app.shiori.data.LibraryState
 import app.shiori.ui.theme.Literata
 import app.shiori.ui.theme.LocalColors
 import app.shiori.ui.theme.ZenKaku
 
-private data class Shelf(val name: String, val folderRel: String?, val docs: List<Doc>, val count: Int)
+/** A row of books on the home screen. [folderRel] is the folder it shows ("" for loose files), or null for Pinned. */
+private data class Shelf(val name: String, val folderRel: String?, val docs: List<Doc>, val count: Int, val pinned: Boolean = false)
 
 @Composable
-fun HomeScreen(state: LibraryState, nav: Nav) {
+fun HomeScreen(state: LibraryState, settings: AppSettings, nav: Nav) {
     val c = LocalColors.current
-    var tab by rememberSaveable { mutableStateOf(0) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
 
-    val reading = remember(state.docs) {
-        state.docs.filter { it.meta.lastOpened > 0 && !it.isFinished && (it.kind == DocKind.PDF || it.kind == DocKind.TEXT || it.kind == DocKind.EPUB) }
-            .sortedByDescending { it.meta.lastOpened }.take(12)
-    }
-    val opened = remember(state.docs) {
-        state.docs.filter { it.meta.lastOpened > 0 }.sortedByDescending { it.meta.lastOpened }.take(8)
+    // Files you opened and haven't finished, most recent first. Finished ones step out of the way.
+    val recent = remember(state.docs) {
+        state.docs.filter { it.meta.lastOpened > 0 && !it.isFinished }.sortedByDescending { it.meta.lastOpened }.take(12)
     }
     val pinned = remember(state.docs) { state.docs.filter { it.meta.pinned }.sortedBy { it.title.lowercase() } }
-    val shelves = remember(state.docs, state.folders) {
-        buildList {
-            val loose = state.docs.filter { it.folder.isEmpty() }
-            for (f in state.folders) {
-                val docs = state.docs.filter { it.folder == f.relPath || it.folder.startsWith(f.relPath + "/") }
-                    .sortedByDescending { maxOf(it.meta.lastOpened, it.modified) }
-                add(Shelf(f.name, f.relPath, docs, docs.size))
-            }
-            if (loose.isNotEmpty()) add(Shelf("Not in a folder", "", loose.sortedByDescending { it.modified }, loose.size))
+    // Pinned folders, at any depth, come first; then the other top-level folders.
+    val folders = remember(state.folders) {
+        val pinnedFolders = state.allFolders.mapNotNull { state.folder(it) }.filter { it.pinned }.sortedBy { it.name.lowercase() }
+        pinnedFolders + state.folders.filter { !it.pinned }
+    }
+    val shelves = remember(state.docs, folders) {
+        folders.map { f ->
+            val docs = state.docs.filter { it.folder == f.relPath || it.folder.startsWith(f.relPath + "/") }
+                .sortedByDescending { maxOf(it.meta.lastOpened, it.modified) }
+            Shelf(f.name, f.relPath, docs, docs.size, f.pinned)
         }
     }
-    val continueDoc = reading.firstOrNull()
+    val loose = remember(state.docs) {
+        state.docs.filter { it.folder.isEmpty() }.sortedByDescending { it.modified }
+            .let { if (it.isEmpty()) null else Shelf("Not in a folder", "", it, it.size) }
+    }
+    val grid = settings.folderView == "grid"
+    val list = rememberLazyListState()
 
-    Box(Modifier.fillMaxSize().background(c.bg)) {
+    DragLayer(nav, list, Modifier.fillMaxSize().background(c.bg)) {
         LazyColumn(
             Modifier.fillMaxSize(),
+            state = list,
             contentPadding = PaddingValues(bottom = 130.dp),
         ) {
             item {
@@ -90,17 +103,17 @@ fun HomeScreen(state: LibraryState, nav: Nav) {
                     Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Shiori", color = c.muted, fontSize = 12.sp, lineHeight = 14.sp, fontFamily = ZenKaku)
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        RibbonMark(Modifier.padding(bottom = 4.dp), width = 11.dp, height = 26.dp)
                         Text(
-                            "Library", color = c.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold,
-                            fontSize = 30.sp, lineHeight = 34.sp, letterSpacing = (-0.6).sp,
+                            "Shiori", color = c.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold,
+                            fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.6).sp,
                         )
                     }
                     IconButton(if (searching) Ic.Close else Ic.Search, if (searching) "Close search" else "Search", {
                         searching = !searching; query = ""
                     })
-                    IconButton(Ic.Sliders, "Settings", { nav.open(Screen.Settings) })
+                    IconButton(Ic.Gear, "Settings", { nav.open(Screen.Settings) })
                 }
             }
 
@@ -122,43 +135,28 @@ fun HomeScreen(state: LibraryState, nav: Nav) {
                 return@LazyColumn
             }
 
-            if (continueDoc != null) {
-                item { ContinueCard(continueDoc, nav) }
-            }
-
-            if (opened.isNotEmpty()) {
+            if (recent.isNotEmpty()) {
+                item { SectionTitle("Recent", Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp)) }
                 item {
-                    SectionTitle("Recent", Modifier.padding(start = 20.dp, end = 20.dp, top = 38.dp)) {
-                        Segmented(listOf("Reading", "Last opened"), tab, { tab = it })
-                    }
-                }
-                if (tab == 0) {
-                    item {
-                        if (reading.isEmpty()) {
-                            Hint("Nothing in progress. Finished files move out of this list.")
-                        } else {
-                            LazyRow(
-                                Modifier.padding(top = 16.dp),
-                                contentPadding = PaddingValues(horizontal = 20.dp),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    LazyRow(
+                        Modifier.padding(top = 16.dp),
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        items(recent, key = { "r:" + it.relPath }) { d ->
+                            val readable = d.kind == DocKind.PDF || d.kind == DocKind.TEXT || d.kind == DocKind.EPUB
+                            Column(
+                                Modifier.width(92.dp).docClick(d, nav),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                items(reading, key = { "r:" + it.relPath }) { d ->
-                                    Column(
-                                        Modifier.width(92.dp).docClick(d, nav),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Cover(d, 92.dp, 124.dp)
-                                        ProgressLine(d.progress, Modifier.fillMaxWidth())
-                                        Text(progressLabel(d), color = c.muted, fontSize = 12.sp, maxLines = 1)
-                                    }
-                                }
+                                Cover(d, 92.dp, 124.dp)
+                                if (readable) ProgressLine(d.progress, Modifier.fillMaxWidth())
+                                Text(
+                                    if (readable) progressLabel(d) else relativeTime(d.meta.lastOpened),
+                                    color = c.muted, fontSize = 12.sp, maxLines = 1,
+                                )
                             }
                         }
-                    }
-                } else {
-                    item { Spacer(Modifier.height(8.dp)) }
-                    items(opened, key = { "o:" + it.relPath }) { d ->
-                        OpenedRow(d, nav)
                     }
                 }
             }
@@ -166,26 +164,45 @@ fun HomeScreen(state: LibraryState, nav: Nav) {
             if (pinned.isNotEmpty()) {
                 item { ShelfView(Shelf("Pinned", null, pinned, pinned.size), nav) }
             }
-            items(shelves, key = { "f:" + (it.folderRel ?: "") }) { ShelfView(it, nav) }
-
             item {
-                Text(
-                    "New folder",
-                    color = c.muted,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(top = 30.dp).clickable { nav.add("") }.padding(14.dp),
-                )
+                SectionTitle("Folders", Modifier.padding(start = 20.dp, end = 8.dp, top = 40.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (folders.isNotEmpty()) {
+                            IconButton(
+                                if (grid) Ic.Shelves else Ic.Grid, if (grid) "Show folders as shelves" else "Show folders as a grid",
+                                { settings.updateFolderView(if (grid) "shelves" else "grid") },
+                            )
+                        }
+                        Text(
+                            "New folder", color = Ribbon, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                            modifier = Modifier.clickable { nav.add("") }.padding(horizontal = 12.dp, vertical = 12.dp),
+                        )
+                    }
+                }
             }
+            if (folders.isEmpty()) {
+                item { Hint("No folders yet. Folders here are real folders in Documents/Shiori.") }
+            } else {
+                if (grid) {
+                    items(folders.chunked(2), key = { "g:" + it.first().relPath }) { pair ->
+                        Row(
+                            Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp).fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            pair.forEach { f -> FolderCard(f, nav, Modifier.weight(1f)) }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                } else {
+                    items(shelves, key = { "f:" + it.folderRel }) { ShelfView(it, nav, firstInSection = it === shelves.first()) }
+                }
+            }
+            if (loose != null) item(key = "loose") { ShelfView(loose, nav) }
+
         }
         NavPill(onLibrary = true, goLibrary = {}, goHighlights = { nav.tab(Screen.Highlights) }, onAdd = { nav.add("") })
     }
 }
-
-@OptIn(ExperimentalFoundationApi::class)
-fun Modifier.docClick(d: Doc, nav: Nav): Modifier =
-    combinedClickable(onClick = { nav.open(Screen.Reader(d.relPath)) }, onLongClick = { nav.docActions(d) })
 
 fun progressLabel(d: Doc): String = when {
     d.isFinished -> "Finished"
@@ -231,79 +248,48 @@ fun Hint(text: String) {
     )
 }
 
-@Composable
-private fun ContinueCard(d: Doc, nav: Nav) {
-    val c = LocalColors.current
-    Row(
-        Modifier
-            .padding(start = 20.dp, end = 20.dp, top = 18.dp)
-            .fillMaxWidth()
-            .docClick(d, nav),
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        Cover(d, 104.dp, 140.dp)
-        Column(Modifier.weight(1f).padding(bottom = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Continue reading", color = c.muted, fontSize = 13.sp)
-            Text(
-                d.title, color = c.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold,
-                fontSize = 20.sp, lineHeight = 25.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
-            )
-            val where = if (d.kind == DocKind.TEXT || d.kind == DocKind.EPUB) "${(d.progress * 100).toInt()}% read"
-            else "Page ${d.meta.page + 1} of ${d.meta.pageCount}"
-            Text(where, color = c.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            ProgressLine(d.progress, Modifier.fillMaxWidth().padding(top = 6.dp))
-        }
-    }
+private fun togglePin(nav: Nav, rel: String, name: String, pinned: Boolean) = nav.run {
+    Library.setFolderPinned(rel, !pinned)
+    nav.toast(if (pinned) "Unpinned $name" else "Pinned $name to the top")
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun OpenedRow(d: Doc, nav: Nav) {
+private fun ShelfView(s: Shelf, nav: Nav, firstInSection: Boolean = false) {
     val c = LocalColors.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .docClick(d, nav)
-            .padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            Modifier.weight(1f).padding(vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Cover(d, 34.dp, 46.dp, showTitle = false)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(d.title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(d.folder.ifEmpty { "Library" }, color = c.muted, fontSize = 13.sp, maxLines = 1)
-            }
-            Text(relativeTime(d.meta.lastOpened), color = c.muted, fontSize = 13.sp)
-        }
-    }
-    Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(1.dp).background(c.hairline))
-}
-
-/** Most rows a shelf shows on the home screen before "Show all". */
-private const val ShelfRows = 3
-
-@Composable
-private fun ShelfView(s: Shelf, nav: Nav) {
-    val c = LocalColors.current
-    val isFolder = s.folderRel != null && s.folderRel.isNotEmpty()
+    val isFolder = !s.folderRel.isNullOrEmpty()
+    val hot = s.folderRel != null && LocalDocDrag.current?.hovered == s.folderRel
+    // Pinned files have no folder to open, so their shelf grows in place instead.
     var expanded by rememberSaveable(s.name, s.folderRel) { mutableStateOf(false) }
-    Column(Modifier.padding(top = 34.dp)) {
+    Column(
+        Modifier
+            .padding(top = if (firstInSection) 14.dp else 34.dp)
+            .then(if (s.folderRel != null) Modifier.dropTarget(s.folderRel) else Modifier)
+            .padding(horizontal = 6.dp)
+            .background(c.track.copy(alpha = if (hot) 1f else 0f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 0.dp, vertical = if (hot) 0.dp else 0.dp),
+    ) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .then(if (isFolder) Modifier.clickable { nav.open(Screen.Folder(s.folderRel!!)) } else Modifier)
-                .padding(horizontal = 20.dp, vertical = 2.dp),
+                .then(
+                    if (s.folderRel == null) Modifier
+                    else Modifier.combinedClickable(
+                        onClick = { nav.open(Screen.Folder(s.folderRel)) },
+                        onLongClick = if (isFolder) ({ togglePin(nav, s.folderRel, s.name, s.pinned) }) else null,
+                    ),
+                )
+                .padding(horizontal = 14.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Bottom,
         ) {
-            Text(s.name, color = c.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(s.name, color = c.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (s.pinned) RibbonMark(width = 9.dp, height = 20.dp)
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(plural(s.count, "file"), color = c.muted, fontSize = 13.sp)
-                if (isFolder) Icon(Ic.Chevron, c.muted, size = 14.dp)
+                if (s.folderRel != null) Icon(Ic.Chevron, c.muted, size = 14.dp)
             }
         }
         if (s.docs.isEmpty()) {
@@ -311,7 +297,7 @@ private fun ShelfView(s: Shelf, nav: Nav) {
                 "Empty. Tap + to add files here.",
                 color = c.muted, fontSize = 13.sp,
                 modifier = Modifier
-                    .padding(start = 20.dp, top = 14.dp)
+                    .padding(start = 14.dp, top = 14.dp)
                     .then(if (s.folderRel != null) Modifier.clickable { nav.add(s.folderRel) } else Modifier),
             )
             Spacer(Modifier.height(10.dp))
@@ -319,38 +305,101 @@ private fun ShelfView(s: Shelf, nav: Nav) {
             return@Column
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            // As many books as fit across, each 74 to 92 dp wide, then more rows below instead of scrolling sideways.
-            val side = 16.dp
+            // One row of as many books as fit, each 74 to 92 dp wide. When there are more, the last place
+            // becomes a "See more" tile that opens the folder, so nothing scrolls sideways.
+            val side = 10.dp
             val gap = 10.dp
             val room = maxWidth - side * 2
             val cols = ((room + gap) / (74.dp + gap)).toInt().coerceAtLeast(2)
             val coverW = ((room - gap * (cols - 1)) / cols).coerceAtMost(92.dp)
             val spacing = if (cols > 1) (room - coverW * cols) / (cols - 1) else 0.dp
-            val limit = cols * ShelfRows
-            val shown = if (expanded || s.docs.size <= limit) s.docs else s.docs.take(limit)
+            val scale = coverW / 84.dp
+            val more = !expanded && s.docs.size > cols
+            val shown = when {
+                expanded -> s.docs
+                more -> s.docs.take(cols - 1)
+                else -> s.docs
+            }
             Column {
-                shown.chunked(cols).forEach { row ->
+                shown.chunked(cols).forEachIndexed { i, row ->
                     Row(
                         Modifier.padding(start = side, end = side, top = 18.dp).fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(spacing),
                         verticalAlignment = Alignment.Bottom,
                     ) {
-                        row.forEach { d -> Cover(d, coverW, coverHeight(d) * (coverW / 84.dp), Modifier.docClick(d, nav)) }
+                        row.forEach { d -> Cover(d, coverW, coverHeight(d) * scale, Modifier.docClick(d, nav)) }
+                        if (more && i == 0) {
+                            Column(
+                                Modifier
+                                    .size(coverW, coverHeight(s.docs[cols - 1]) * scale)
+                                    .clip(CoverShape)
+                                    .background(if (hot) c.bg else c.track)
+                                    .clickable { if (s.folderRel != null) nav.open(Screen.Folder(s.folderRel)) else expanded = true },
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text("+${s.docs.size - (cols - 1)}", color = c.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold, fontSize = 24.sp)
+                                Text("See more", color = c.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                            }
+                        }
                     }
                     Plank()
                 }
-                if (s.docs.size > limit) {
+                if (expanded) {
                     Text(
-                        if (expanded) "Show fewer" else "Show all ${s.docs.size}",
+                        "Show fewer",
                         color = c.muted, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                         modifier = Modifier
-                            .padding(start = 8.dp, top = 6.dp)
-                            .clickable { if (isFolder && !expanded) nav.open(Screen.Folder(s.folderRel!!)) else expanded = !expanded }
+                            .padding(start = 2.dp, top = 6.dp)
+                            .clickable { expanded = false }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                     )
                 }
             }
         }
+    }
+}
+
+/** A folder as a card with a colored tab, for the Grid view. Hold to pin it; drop files on it to move them. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FolderCard(f: Folder, nav: Nav, modifier: Modifier) {
+    val c = LocalColors.current
+    val hot = LocalDocDrag.current?.hovered == f.relPath
+    val tone = if (f.color > 0) Tones[f.color - 1] else c.faint
+    val shape = RoundedCornerShape(16.dp)
+    Box(modifier.dropTarget(f.relPath)) { Column {
+        Box(Modifier.padding(start = 2.dp).size(54.dp, 20.dp).background(tone, RoundedCornerShape(topStart = 9.dp, topEnd = 9.dp)))
+        Column(
+            Modifier
+                .offset(y = (-9).dp)
+                .fillMaxWidth()
+                .height(94.dp)
+                .clip(shape)
+                .background(if (hot) c.track else c.field)
+                .then(if (hot) Modifier.border(2.dp, c.ink, shape) else Modifier)
+                .combinedClickable(
+                    onClick = { nav.open(Screen.Folder(f.relPath)) },
+                    onLongClick = { togglePin(nav, f.relPath, f.name, f.pinned) },
+                )
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    f.name, color = c.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold, fontSize = 19.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+            Text(
+                listOfNotNull(
+                    plural(f.totalCount, "file"),
+                    if (f.subfolders.isNotEmpty()) plural(f.subfolders.size, "folder") else null,
+                ).joinToString(", "),
+                color = c.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+        if (f.pinned) RibbonMark(Modifier.align(Alignment.TopEnd).padding(end = 18.dp, top = 11.dp), width = 12.dp, height = 28.dp)
     }
 }
 
@@ -392,7 +441,6 @@ fun DocRow(d: Doc, nav: Nav, showFolder: Boolean = true) {
             }
             Text(bits.joinToString(" · "), color = c.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (d.meta.pinned) Icon(Ic.Pin, c.muted, size = 16.dp, filled = true)
     }
 }
 

@@ -39,31 +39,37 @@ import app.shiori.ui.theme.Tones
 @Composable
 fun FolderScreen(rel: String, state: LibraryState, nav: Nav) {
     val c = LocalColors.current
-    val folder = state.folder(rel)
+    // "" is the top of the library: the files that aren't in any folder, opened from "See more".
+    val top = rel.isEmpty()
+    val folder = if (top) {
+        val n = state.docs.count { it.folder.isEmpty() }
+        app.shiori.data.Folder("", 0, false, n, n, emptyList())
+    } else state.folder(rel)
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var coloring by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
 
-    Box(Modifier.fillMaxSize().background(c.bg)) {
+    DragLayer(nav, list, Modifier.fillMaxSize().background(c.bg)) {
         if (folder == null) {
             Column(Modifier.statusBarsPadding().padding(10.dp)) {
                 IconButton(Ic.Back, "Back", nav.back)
                 Hint("This folder is no longer in your library.")
             }
-            return@Box
+            return@DragLayer
         }
         val docs = state.docs.filter { it.folder == rel }.sortedWith(
             compareByDescending<app.shiori.data.Doc> { it.meta.pinned }.thenBy { it.title.lowercase() },
         )
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 120.dp)) {
             item {
                 Row(
                     Modifier.fillMaxWidth().statusBarsPadding().padding(start = 6.dp, end = 6.dp, top = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     IconButton(Ic.Back, "Back", nav.back)
-                    IconButton(Ic.Dots, "Folder options", { menu = true })
+                    if (!top) IconButton(Ic.Dots, "Folder options", { menu = true })
                 }
             }
             item {
@@ -76,7 +82,7 @@ fun FolderScreen(rel: String, state: LibraryState, nav: Nav) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (folder.color > 0) Box(Modifier.size(10.dp, 30.dp).background(Tones[folder.color - 1], RoundedCornerShape(2.dp)))
                         Text(
-                            folder.name, color = c.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold,
+                            if (top) "Not in a folder" else folder.name, color = c.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold,
                             fontSize = 40.sp, lineHeight = 46.sp, letterSpacing = (-0.6).sp,
                         )
                     }
@@ -95,6 +101,8 @@ fun FolderScreen(rel: String, state: LibraryState, nav: Nav) {
                     Row(
                         Modifier
                             .fillMaxWidth()
+                            .dropTarget(sub.relPath)
+                            .background(if (LocalDocDrag.current?.hovered == sub.relPath) c.track else c.bg)
                             .clickable { nav.open(Screen.Folder(sub.relPath)) }
                             .padding(horizontal = 20.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -126,6 +134,10 @@ fun FolderScreen(rel: String, state: LibraryState, nav: Nav) {
 
         Sheet(visible = menu, onDismiss = { menu = false }) {
             Text(folder.name, color = c.ink, fontFamily = Literata, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, modifier = Modifier.padding(bottom = 6.dp))
+            SheetRow(Ic.Pin, if (folder.pinned) "Unpin" else "Pin to the top", "Pinned folders come first on the home screen") {
+                menu = false
+                nav.run { Library.setFolderPinned(rel, !folder.pinned) }
+            }
             SheetRow(Ic.NewFolder, "New folder inside") { menu = false; nav.add(rel) }
             SheetRow(Ic.File, "Rename") { menu = false; renaming = true }
             SheetRow(Ic.Folder, "Color") { menu = false; coloring = true }

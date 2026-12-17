@@ -17,7 +17,9 @@ A new build is made every time code is pushed to `main`. Installing a newer buil
 
 ## What's in version 0.2
 
-- **Library**: a compact header, bookshelves for each folder that wrap onto more rows (up to three, then "Show all"), Continue reading, and a Recent section (Reading and Last opened). Pinned files get their own shelf.
+- **Library**: Recent (files you opened and haven't finished), Pinned, then your folders. Switch folders between **Shelves** (one row of books each, with "See more") and **Grid** (folder cards).
+- **Pinning**: pin a file (press and hold it) or a folder (press and hold its name, or use its ⋯ menu). Pinned things wear Shiori's red ribbon and come first.
+- **Drag and drop**: press and hold a file, then drag it onto a folder to move it there.
 - **Folders**: real folders you can create, nest, rename, color and delete.
 - **Reader**: full screen and warm, with Warm, Paper and Night page colors and small controls that hide when you tap. Each file has its own layout, chosen in **Aa**:
   - **Book**: turn pages sideways, like a printed book (the default for every new file).

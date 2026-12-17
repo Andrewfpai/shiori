@@ -59,6 +59,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -127,6 +128,10 @@ fun Cover(
                 modifier = Modifier.align(Alignment.BottomStart),
             )
         }
+        if (doc.meta.pinned) {
+            // Shiori's red ribbon, the bookmark the app is named after, marks pinned files.
+            RibbonMark(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-11).dp), width = (width.value / 7f).coerceIn(8f, 13f).dp)
+        }
         if (doc.isFinished) {
             Box(
                 Modifier
@@ -140,11 +145,25 @@ fun Cover(
     }
 }
 
+/** The red bookmark ribbon: Shiori's mark, with a notch cut into its tail. */
+@Composable
+fun RibbonMark(modifier: Modifier = Modifier, width: Dp = 12.dp, height: Dp = width * 2.2f) {
+    androidx.compose.foundation.Canvas(modifier.size(width, height)) {
+        val w = size.width; val h = size.height
+        drawPath(
+            androidx.compose.ui.graphics.Path().apply {
+                moveTo(0f, 0f); lineTo(w, 0f); lineTo(w, h); lineTo(w / 2f, h - w * 0.55f); lineTo(0f, h); close()
+            },
+            app.shiori.ui.theme.Ribbon,
+        )
+    }
+}
+
 @Composable
 fun ProgressLine(fraction: Float, modifier: Modifier = Modifier) {
     val c = LocalColors.current
     Box(modifier.height(2.dp).background(c.progressTrack)) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(c.ink))
+        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(app.shiori.ui.theme.Ribbon))
     }
 }
 
@@ -229,12 +248,12 @@ fun RoundButton(ic: Ic, label: String, onClick: () -> Unit, modifier: Modifier =
         modifier
             .size(56.dp)
             .shadow(8.dp, CircleShape)
-            .background(c.pill, CircleShape)
+            .background(app.shiori.ui.theme.Ribbon, CircleShape)
             .clip(CircleShape)
             .clickable(onClickLabel = label, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) { Icon(ic, c.onPill, size = 22.dp, stroke = 1.8f) }
+    ) { Icon(ic, Color.White, size = 22.dp, stroke = 1.8f) }
 }
 
 /** A plain list row used in sheets: icon, title and a short line under it. */

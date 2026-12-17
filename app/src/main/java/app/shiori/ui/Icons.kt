@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** Thin line icons drawn on a 24-unit grid, to match the mockup. */
-enum class Ic { Search, Sliders, Plus, Back, Bookmark, Dots, Check, Close, Share, Folder, NewFolder, Laptop, File, Trash, Chevron, Pin, Wifi }
+enum class Ic { Search, Sliders, Gear, Grid, Shelves, Plus, Back, Bookmark, Dots, Check, Close, Share, Folder, NewFolder, Laptop, File, Trash, Chevron, Pin, Wifi }
 
 @Composable
 fun Icon(ic: Ic, tint: Color, modifier: Modifier = Modifier, size: Dp = 22.dp, stroke: Float = 1.6f, filled: Boolean = false) {
@@ -40,6 +40,26 @@ fun Icon(ic: Ic, tint: Color, modifier: Modifier = Modifier, size: Dp = 22.dp, s
             Ic.Sliders -> {
                 line(4f, 7f, 14f, 7f); line(18f, 7f, 20f, 7f); line(4f, 17f, 8f, 17f); line(12f, 17f, 20f, 17f)
                 drawCircle(tint, 2 * u, pt(16f, 7f), style = st); drawCircle(tint, 2 * u, pt(10f, 17f), style = st)
+            }
+            Ic.Gear -> {
+                drawCircle(tint, 3f * u, pt(12f, 12f), style = st)
+                drawCircle(tint, 6.6f * u, pt(12f, 12f), style = st)
+                for (k in 0 until 8) {
+                    val a = Math.toRadians(k * 45.0)
+                    val cx = 12f + kotlin.math.cos(a).toFloat(); val cy = 12f + kotlin.math.sin(a).toFloat()
+                    drawLine(
+                        tint, pt(12f + 6.6f * (cx - 12f), 12f + 6.6f * (cy - 12f)), pt(12f + 9.4f * (cx - 12f), 12f + 9.4f * (cy - 12f)),
+                        strokeWidth = 2.6f * u, cap = StrokeCap.Round,
+                    )
+                }
+            }
+            Ic.Grid -> listOf(4f to 4f, 13.5f to 4f, 4f to 13.5f, 13.5f to 13.5f).forEach { (x, y) ->
+                path { m(x, y); l(x + 6.5f, y); l(x + 6.5f, y + 6.5f); l(x, y + 6.5f); close() }
+            }
+            Ic.Shelves -> {
+                line(3.5f, 11f, 20.5f, 11f); line(3.5f, 20f, 20.5f, 20f)
+                line(7f, 4.5f, 7f, 11f); line(10.5f, 5.5f, 10.5f, 11f); line(15f, 4.5f, 17f, 11f)
+                line(7f, 14f, 7f, 20f); line(11f, 13.5f, 11f, 20f)
             }
             Ic.Plus -> { line(12f, 5f, 12f, 19f); line(5f, 12f, 19f, 12f) }
             Ic.Back -> { line(19f, 12f, 5f, 12f); path { m(11f, 6f); l(5f, 12f); l(11f, 18f) } }

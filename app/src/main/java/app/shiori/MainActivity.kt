@@ -273,7 +273,7 @@ private fun ShioriApp(settings: AppSettings, incoming: Uri?, onIncomingHandled: 
                 label = "screen",
             ) { screen ->
                 when (screen) {
-                    Screen.Home -> HomeScreen(state, nav)
+                    Screen.Home -> HomeScreen(state, settings, nav)
                     Screen.Highlights -> HighlightsScreen(state, nav)
                     is Screen.Folder -> FolderScreen(screen.rel, state, nav)
                     is Screen.Reader -> ReaderScreen(screen.rel, screen.page, state, settings, nav)

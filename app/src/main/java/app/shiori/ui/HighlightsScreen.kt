@@ -94,7 +94,7 @@ fun HighlightsScreen(state: LibraryState, nav: Nav) {
                             context.startActivity(Intent.createChooser(send, "Share highlights"))
                         }
                     })
-                    IconButton(Ic.Sliders, "Settings", { nav.open(Screen.Settings) })
+                    IconButton(Ic.Gear, "Settings", { nav.open(Screen.Settings) })
                 }
             }
             if (byDoc.isEmpty()) {

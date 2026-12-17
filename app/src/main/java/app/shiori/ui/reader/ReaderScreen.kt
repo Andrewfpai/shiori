@@ -385,15 +385,12 @@ internal fun ReaderFrame(
             ReaderRow(t, if (doc.isFinished) "Marked as finished" else "Mark as finished", check = doc.isFinished) {
                 sheet = null
                 val now = !doc.isFinished
-                nav.run { Library.setFinished(doc.relPath, now); nav.toast(if (now) "Marked as finished" else "Moved back to Reading") }
+                nav.run { Library.setFinished(doc.relPath, now); nav.toast(if (now) "Marked as finished" else "Marked as not finished") }
             }
             ReaderRow(t, "Highlights in this file (${highlights.size})", swatch = t.highlights[0]) {
                 sheet = null; nav.open(Screen.Highlights)
             }
-            if (contents.isNotEmpty() && onJump != null) ReaderRow(t, "Contents") { sheet = "contents" }
             if (canQuote) ReaderRow(t, "Save a quote by typing it") { sheet = null; quote = true }
-            if (goTo != null) ReaderRow(t, "Go to page") { sheet = null; goToOpen = true }
-            ReaderRow(t, "Open in another app") { sheet = null; openExternally(context, doc, nav.toast) }
             if (doc.meta.bookmarks.isNotEmpty() && onJump != null) {
                 Text("Bookmarks", color = t.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp, bottom = 8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

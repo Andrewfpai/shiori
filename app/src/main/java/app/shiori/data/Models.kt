@@ -47,6 +47,7 @@ data class Doc(
 data class Folder(
     val relPath: String,
     val color: Int,
+    val pinned: Boolean,
     val docCount: Int,
     val totalCount: Int,
     val subfolders: List<Folder>,

@@ -21,6 +21,14 @@ class AppSettings(context: Context) {
     var textSize by mutableIntStateOf(prefs.getInt("textSize", 17))
         private set
 
+    /** How folders show on the home screen: "shelves" (a row of books each) or "grid" (cards). */
+    var folderView by mutableStateOf(prefs.getString("folderView", "shelves") ?: "shelves")
+        private set
+
+    fun updateFolderView(mode: String) {
+        folderView = mode; prefs.edit().putString("folderView", mode).apply()
+    }
+
     fun updateTheme(mode: String) {
         themeMode = mode; prefs.edit().putString("theme", mode).apply()
     }

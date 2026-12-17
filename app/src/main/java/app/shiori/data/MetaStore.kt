@@ -8,6 +8,7 @@ import java.io.File
 class Meta(
     val docs: MutableMap<String, DocMeta> = mutableMapOf(),
     val folderColors: MutableMap<String, Int> = mutableMapOf(),
+    val pinnedFolders: MutableSet<String> = mutableSetOf(),
     val highlights: MutableList<Highlight> = mutableListOf(),
     val trash: MutableList<TrashItem> = mutableListOf(),
 )
@@ -53,7 +54,11 @@ object MetaStore {
             }
         }
         o.optJSONObject("folders")?.let { f ->
-            for (key in f.keys()) meta.folderColors[key] = f.getJSONObject(key).optInt("color")
+            for (key in f.keys()) {
+                val o2 = f.getJSONObject(key)
+                o2.optInt("color").let { if (it != 0) meta.folderColors[key] = it }
+                if (o2.optBoolean("pinned")) meta.pinnedFolders += key
+            }
         }
         o.optJSONArray("highlights")?.let { arr ->
             for (i in 0 until arr.length()) {
@@ -112,7 +117,12 @@ object MetaStore {
             })
         }
         val folders = JSONObject()
-        for ((key, c) in meta.folderColors) folders.put(key, JSONObject().put("color", c))
+        for (key in (meta.folderColors.keys + meta.pinnedFolders).sorted()) {
+            folders.put(key, JSONObject().apply {
+                meta.folderColors[key]?.let { put("color", it) }
+                if (key in meta.pinnedFolders) put("pinned", true)
+            })
+        }
         val highlights = JSONArray()
         for (h in meta.highlights) {
             highlights.put(JSONObject().apply {

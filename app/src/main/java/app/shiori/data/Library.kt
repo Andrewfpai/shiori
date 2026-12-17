@@ -93,6 +93,7 @@ object Library {
                 Folder(
                     relPath = rel,
                     color = meta.folderColors[rel] ?: 0,
+                    pinned = rel in meta.pinnedFolders,
                     docCount = docs.count { it.folder == rel },
                     totalCount = docs.count { it.folder == rel || it.folder.startsWith("$rel/") },
                     subfolders = build(rel),
@@ -291,6 +292,11 @@ object Library {
         save(); scan(); publish()
     }
 
+    suspend fun setFolderPinned(rel: String, pinned: Boolean) = locked {
+        if (pinned) meta.pinnedFolders += rel else meta.pinnedFolders -= rel
+        save(); publish()
+    }
+
     suspend fun setFolderColor(rel: String, color: Int) = locked {
         if (color == 0) meta.folderColors.remove(rel) else meta.folderColors[rel] = color
         save(); publish()
@@ -330,6 +336,7 @@ object Library {
         }
         meta.docs.keys.toList().forEach { k -> map(k)?.let { meta.docs[it] = meta.docs.remove(k)!! } }
         meta.folderColors.keys.toList().forEach { k -> map(k)?.let { meta.folderColors[it] = meta.folderColors.remove(k)!! } }
+        meta.pinnedFolders.toList().forEach { k -> map(k)?.let { meta.pinnedFolders -= k; meta.pinnedFolders += it } }
         meta.highlights.replaceAll { h -> map(h.docPath)?.let { h.copy(docPath = it) } ?: h }
     }
 
@@ -450,6 +457,7 @@ object Library {
         val p = item.originalPath
         meta.docs.keys.removeAll { it == p || it.startsWith("$p/") }
         meta.folderColors.keys.removeAll { it == p || it.startsWith("$p/") }
+        meta.pinnedFolders.removeAll { it == p || it.startsWith("$p/") }
         meta.highlights.removeAll { it.docPath == p || it.docPath.startsWith("$p/") }
     }
 
