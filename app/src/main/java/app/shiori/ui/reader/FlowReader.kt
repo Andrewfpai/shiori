@@ -543,7 +543,9 @@ private fun marksFor(highlights: List<Highlight>?, block: Int, len: Int, t: Read
 private fun FlowBody(book: FlowBook, doc: Doc, startPage: Int?, t: ReaderTheme, settings: AppSettings, nav: Nav, highlights: List<Highlight>) {
     val rel = doc.relPath
     val count = book.blocks.size
-    val scroll = settings.layout == "scroll"
+    // Kept here as well as in the library so the page switches the moment you tap, before the save lands.
+    var layout by remember(rel) { mutableStateOf(doc.meta.layout) }
+    val scroll = layout == "scroll"
     val style = remember(settings.textSize) { FlowStyle(settings.textSize) }
     val clipboard = LocalClipboardManager.current
     var pos by remember { mutableIntStateOf((startPage ?: doc.meta.page).coerceIn(0, count - 1)) }
@@ -581,7 +583,8 @@ private fun FlowBody(book: FlowBook, doc: Doc, startPage: Int?, t: ReaderTheme, 
         chrome = chrome && !busy,
         onToggleChrome = { if (busy) touch.clear() else toggle() },
         textControls = true,
-        layoutControls = true,
+        layout = layout,
+        onLayout = { mode -> layout = mode; nav.run { Library.setLayout(rel, mode) } },
         goTo = if (inBook) GoTo(ps!!.size, pageNo) { jump = FlowJump(it, byPage = true) } else null,
         onJump = { jump = FlowJump(it, byPage = false) },
         canQuote = false,

@@ -200,7 +200,9 @@ internal fun ReaderFrame(
     chrome: Boolean,
     onToggleChrome: () -> Unit,
     textControls: Boolean,
-    layoutControls: Boolean,
+    /** This file's layout ("book" or "scroll") and how to change it; null hides the choice. */
+    layout: String?,
+    onLayout: (String) -> Unit,
     goTo: GoTo?,
     /** Jumps to a stored position (a bookmark or a contents entry). Null hides bookmarks. */
     onJump: ((Int) -> Unit)?,
@@ -323,20 +325,20 @@ internal fun ReaderFrame(
                     }
                 }
             }
-            if (layoutControls) {
-                Text("Layout", color = t.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
+            if (layout != null) {
+                Text("Layout for this file", color = t.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
                 Row(
                     Modifier.fillMaxWidth().background(t.bg, RoundedCornerShape(26.dp)).padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     listOf("book" to "Book", "scroll" to "Scroll").forEach { (id, label) ->
-                        val on = settings.layout == id
+                        val on = layout == id
                         Column(
                             Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(22.dp))
                                 .background(if (on) t.pillBg else Color.Transparent)
-                                .clickable { settings.updateLayout(id) }
+                                .clickable { if (!on) onLayout(id) }
                                 .padding(vertical = 9.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
@@ -687,7 +689,7 @@ private fun ImageReader(doc: Doc, t: ReaderTheme, settings: AppSettings, nav: Na
         doc, t, settings, nav, highlights,
         position = 0, bookmarked = false, pageLabel = doc.ext.uppercase(), quietLabel = "",
         chrome = chrome, onToggleChrome = { chrome = !chrome },
-        textControls = false, layoutControls = false, goTo = null, onJump = null, canQuote = false,
+        textControls = false, layout = null, onLayout = {}, goTo = null, onJump = null, canQuote = false,
         content = {
             result?.getOrNull()?.let { bmp ->
                 Image(

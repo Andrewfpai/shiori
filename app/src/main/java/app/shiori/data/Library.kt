@@ -353,6 +353,11 @@ object Library {
         updateDoc(rel) { it.copy(pinned = pinned) }; save(); publish()
     }
 
+    /** Each file keeps its own layout, so a picture-heavy PDF can scroll while a novel turns pages. */
+    suspend fun setLayout(rel: String, layout: String) = locked {
+        updateDoc(rel) { it.copy(layout = layout) }; save(); publish()
+    }
+
     suspend fun setFinished(rel: String, finished: Boolean) = locked {
         updateDoc(rel) { it.copy(finishedAt = if (finished) System.currentTimeMillis() else 0) }; save(); publish()
     }

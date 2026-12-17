@@ -20,6 +20,8 @@ data class DocMeta(
     val finishedAt: Long = 0,
     val pinned: Boolean = false,
     val bookmarks: Set<Int> = emptySet(),
+    /** How this file is read: "book" turns pages sideways, "scroll" reads top to bottom. */
+    val layout: String = "book",
 )
 
 data class Doc(

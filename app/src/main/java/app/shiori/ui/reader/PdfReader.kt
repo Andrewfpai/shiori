@@ -160,7 +160,9 @@ private class PdfTouch(val toggleChrome: () -> Unit, val noText: () -> Unit) {
 private fun PdfBody(pdf: PdfDoc, doc: Doc, startPage: Int?, t: ReaderTheme, settings: AppSettings, nav: Nav, highlights: List<Highlight>) {
     val rel = doc.relPath
     val count = pdf.pageCount
-    val scroll = settings.layout == "scroll"
+    // Kept here as well as in the library so the page switches the moment you tap, before the save lands.
+    var layout by remember(rel) { mutableStateOf(doc.meta.layout) }
+    val scroll = layout == "scroll"
     val clipboard = LocalClipboardManager.current
     var current by remember { mutableIntStateOf((startPage ?: doc.meta.page).coerceIn(0, count - 1)) }
     var jump by remember { mutableStateOf<Jump?>(null) }
@@ -190,7 +192,8 @@ private fun PdfBody(pdf: PdfDoc, doc: Doc, startPage: Int?, t: ReaderTheme, sett
         chrome = chrome && !busy,
         onToggleChrome = { if (busy) touch.clear() else chrome = !chrome },
         textControls = false,
-        layoutControls = true,
+        layout = layout,
+        onLayout = { mode -> layout = mode; nav.run { Library.setLayout(rel, mode) } },
         goTo = GoTo(count, current) { jump = Jump(it) },
         onJump = { jump = Jump(it) },
         canQuote = true,

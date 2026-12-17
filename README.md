@@ -19,8 +19,8 @@ A new build is made every time code is pushed to `main`. Installing a newer buil
 
 - **Library**: a compact header, bookshelves for each folder that wrap onto more rows (up to three, then "Show all"), Continue reading, and a Recent section (Reading and Last opened). Pinned files get their own shelf.
 - **Folders**: real folders you can create, nest, rename, color and delete.
-- **Reader**: full screen and warm, with Warm, Paper and Night page colors and small controls that hide when you tap. Choose a layout in **Aa**:
-  - **Book**: turn pages sideways, like a printed book (the default).
+- **Reader**: full screen and warm, with Warm, Paper and Night page colors and small controls that hide when you tap. Each file has its own layout, chosen in **Aa**:
+  - **Book**: turn pages sideways, like a printed book (the default for every new file).
   - **Scroll**: read top to bottom in one long column, with every PDF page at its own size.
 - **PDFs**: pinch or double-tap to zoom, bookmarks, contents, go to page. Press and hold a word, then drag, to highlight it; drag the round grips to adjust. Scanned pages have no words to select, so use **Save a quote** for those.
 - **EPUB books**: text that flows to fit the screen, with chapters, pictures, contents and adjustable text size. In Book layout, swipe or tap the edges of the page to turn it. Books locked with DRM can't be opened.
