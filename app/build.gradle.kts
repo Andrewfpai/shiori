@@ -4,6 +4,13 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Each commit on main is a new version: versionCode is the number of commits, so every build
+// installs as an update over the previous one, and Ottostore can tell which release is newer.
+val commitCount: Int = runCatching {
+    providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }
+        .standardOutput.asText.get().trim().toInt()
+}.getOrDefault(1)
+
 android {
     namespace = "app.shiori"
     compileSdk = 35
@@ -12,8 +19,8 @@ android {
         applicationId = "app.shiori"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = commitCount
+        versionName = "0.3.$commitCount"
     }
 
     signingConfigs {

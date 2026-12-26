@@ -8,12 +8,12 @@ Shiori (栞) means bookmark: the ribbon left between the pages.
 
 You don't need a computer.
 
-1. On your phone, open this repository's **Releases** page and find **Shiori, latest build**.
-2. Tap **Shiori.apk** to download it, then open the download.
-3. If Android asks, allow your browser to install apps ("Install unknown apps").
-4. Open Shiori and tap **Allow access**, then turn on "Allow access to manage all files". Shiori needs this to keep your library as real folders in `Documents/Shiori`.
+- **With Ottostore** (recommended): install Ottostore, your own app store, and tap **Install** next to Shiori. Ottostore keeps it updated.
+- **By hand**: on your phone, open this repository's **Releases** page, tap the newest `Shiori-<version>.apk` to download it, then open the download. If Android asks, allow your browser to install apps ("Install unknown apps").
 
-A new build is made every time code is pushed to `main`. Installing a newer build over the old one keeps your files, progress and highlights.
+Then open Shiori and tap **Allow access**, and turn on "Allow access to manage all files". Shiori needs this to keep your library as real folders in `Documents/Shiori`.
+
+Every push to `main` publishes a new numbered release (`v0.3.<commit count>`) with the APK and an `app.json` that Ottostore reads. Each one installs over the last and keeps your files, progress and highlights.
 
 ## What's in version 0.2
 

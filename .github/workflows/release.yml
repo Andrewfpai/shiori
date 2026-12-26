@@ -1,0 +1,74 @@
+name: Release
+
+# Every push to main builds the app and publishes it as a new numbered GitHub release
+# (tag v<versionName>) with two files: the APK and app.json, which the Ottostore store reads.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  APP_NAME: Shiori
+  APK_PATH: app/build/outputs/apk/release/app-release.apk
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the version number is the commit count, and notes need older tags
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build the app
+        run: ./gradlew assembleRelease --stacktrace
+
+      - name: Keep the APK with this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.APP_NAME }}-apk
+          path: ${{ env.APK_PATH }}
+
+      - name: Publish a numbered release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          AAPT2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          BADGING=$("$AAPT2" dump badging "$APK_PATH")
+          PKG=$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" <<<"$BADGING")
+          CODE=$(sed -n "s/^package: .*versionCode='\([^']*\)'.*/\1/p" <<<"$BADGING")
+          VNAME=$(sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p" <<<"$BADGING")
+          MINSDK=$(sed -n "s/^sdkVersion:'\([0-9]*\)'.*/\1/p" <<<"$BADGING")
+          TAG="v$VNAME"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; nothing to publish."; exit 0
+          fi
+          FILE="$APP_NAME-$VNAME.apk"
+          cp "$APK_PATH" "$FILE"
+          SHA=$(sha256sum "$FILE" | cut -d' ' -f1)
+          PREV=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+          if [ -n "$PREV" ]; then NOTES=$(git log --no-merges --format='- %s' "$PREV"..HEAD); else NOTES=$(git log --no-merges --format='- %s' -10); fi
+          [ -n "$NOTES" ] || NOTES="- Rebuilt"
+          jq -n --arg packageName "$PKG" --arg name "$APP_NAME" --argjson versionCode "$CODE" \
+                --arg versionName "$VNAME" --arg apk "$FILE" --arg sha256 "$SHA" \
+                --argjson minSdk "${MINSDK:-21}" --arg notes "$NOTES" \
+                '{packageName:$packageName,name:$name,versionCode:$versionCode,versionName:$versionName,apk:$apk,sha256:$sha256,minSdk:$minSdk,notes:$notes}' > app.json
+          cat app.json
+          gh release create "$TAG" "$FILE" app.json --title "$APP_NAME $VNAME" --notes "$NOTES" --latest
+          # The old single "latest" pre-release is replaced by numbered releases.
+          gh release delete latest --yes --cleanup-tag 2>/dev/null || true
