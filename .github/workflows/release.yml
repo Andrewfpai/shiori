@@ -53,7 +53,7 @@ jobs:
           PKG=$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" <<<"$BADGING")
           CODE=$(sed -n "s/^package: .*versionCode='\([^']*\)'.*/\1/p" <<<"$BADGING")
           VNAME=$(sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p" <<<"$BADGING")
-          MINSDK=$(sed -n "s/^sdkVersion:'\([0-9]*\)'.*/\1/p" <<<"$BADGING")
+          MINSDK=$(sed -n "s/^minSdkVersion:'\([0-9]*\)'.*/\1/p" <<<"$BADGING")
           TAG="v$VNAME"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists; nothing to publish."; exit 0
