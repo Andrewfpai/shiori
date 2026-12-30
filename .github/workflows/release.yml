@@ -44,6 +44,7 @@ jobs:
           path: ${{ env.APK_PATH }}
 
       - name: Publish a numbered release
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -70,5 +71,45 @@ jobs:
                 '{packageName:$packageName,name:$name,versionCode:$versionCode,versionName:$versionName,apk:$apk,sha256:$sha256,minSdk:$minSdk,notes:$notes}' > app.json
           cat app.json
           gh release create "$TAG" "$FILE" app.json --title "$APP_NAME $VNAME" --notes "$NOTES" --latest
+          { echo "published=true"; echo "package=$PKG"; echo "version_name=$VNAME"; echo "version_code=$CODE"; } >> "$GITHUB_OUTPUT"
           # The old single "latest" pre-release is replaced by numbered releases.
           gh release delete latest --yes --cleanup-tag 2>/dev/null || true
+
+      - name: Check for push setup
+        id: push
+        env:
+          FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
+        run: |
+          if [ -n "$FCM_SERVICE_ACCOUNT" ]; then echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else echo "::warning::No FCM_SERVICE_ACCOUNT secret: phones will find this release at their next 12-hour check."; fi
+
+      # Ottostore on every phone with Google Play services gets this within seconds and checks right away.
+      - name: Tell phones a new version is out
+        if: steps.release.outputs.published == 'true' && steps.push.outputs.enabled == 'true'
+        continue-on-error: true   # a failed notice never fails the release; phones still find it later
+        env:
+          FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
+          PKG: ${{ steps.release.outputs.package }}
+          VNAME: ${{ steps.release.outputs.version_name }}
+          CODE: ${{ steps.release.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          umask 077
+          SA=$(mktemp); KEY=$(mktemp); trap 'rm -f "$SA" "$KEY"' EXIT
+          printf '%s' "$FCM_SERVICE_ACCOUNT" > "$SA"
+          jq -r .private_key "$SA" > "$KEY"
+          EMAIL=$(jq -r .client_email "$SA"); PROJECT=$(jq -r .project_id "$SA")
+          b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+          NOW=$(date +%s)
+          HEADER=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
+          CLAIMS=$(jq -cn --arg iss "$EMAIL" --argjson iat "$NOW" --argjson exp "$((NOW + 3600))" \
+            '{iss:$iss,scope:"https://www.googleapis.com/auth/firebase.messaging",aud:"https://oauth2.googleapis.com/token",iat:$iat,exp:$exp}' | b64url)
+          SIG=$(printf '%s.%s' "$HEADER" "$CLAIMS" | openssl dgst -sha256 -sign "$KEY" | b64url)
+          TOKEN=$(curl -sS --fail-with-body -d grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer \
+            -d assertion="$HEADER.$CLAIMS.$SIG" https://oauth2.googleapis.com/token | jq -r .access_token)
+          BODY=$(jq -cn --arg pkg "$PKG" --arg name "$APP_NAME" --arg v "$VNAME" --arg code "$CODE" \
+            '{message:{topic:"updates",data:{packageName:$pkg,name:$name,versionName:$v,versionCode:$code},android:{priority:"high",ttl:"86400s"}}}')
+          curl -sS --fail-with-body -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+            -d "$BODY" "https://fcm.googleapis.com/v1/projects/$PROJECT/messages:send"
+          echo
+          echo "Sent the new-version notice for $APP_NAME $VNAME."
